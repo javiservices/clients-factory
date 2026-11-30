@@ -43,9 +43,8 @@ docker exec "$CONTAINER_NAME" php bin/console doctrine:migrations:migrate --no-i
 
 # 5. Limpiar y calentar caché de Symfony en producción
 echo "🧹 Limpiando caché de producción..."
+docker exec "$CONTAINER_NAME" su -s /bin/sh www-data -c "php bin/console cache:clear --env=prod --no-warmup && php bin/console cache:warmup --env=prod"
 docker exec "$CONTAINER_NAME" kill -USR2 1 2>/dev/null || true
-sleep 1
-docker exec "$CONTAINER_NAME" su -s /bin/sh www-data -c "php bin/console cache:warmup --env=prod"
 
 echo "=================================================="
 echo "✅ Despliegue completado con éxito en: $(date)"
