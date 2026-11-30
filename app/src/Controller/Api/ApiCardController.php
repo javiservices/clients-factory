@@ -26,9 +26,9 @@ class ApiCardController extends AbstractController
     private const PASSBACK_TTL   = 5;   // segundos mínimos entre accesos del mismo card
 
     // Coordenadas oficiales y geofence de Santamaría Gym (Logroño)
-    public const GYM_LATITUDE            = 42.465168341854756;
-    public const GYM_LONGITUDE           = -2.469648710013292;
-    public const GYM_MAX_DISTANCE_METERS = 75.0; // Radio máximo permitido en metros
+    public const GYM_LATITUDE            = 42.4634861;
+    public const GYM_LONGITUDE           = -2.4698049;
+    public const GYM_MAX_DISTANCE_METERS = 100.0; // Radio máximo permitido en metros (incluye margen GPS interior)
     private const REMOTE_PASSBACK_KEY    = 'remote_passback_client_';
     private const REMOTE_PASSBACK_TTL    = 45;   // Cooldown de 45s para evitar doble pulsación accidental o abusiva
 
