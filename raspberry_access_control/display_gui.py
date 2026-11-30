@@ -154,14 +154,14 @@ class _CascadingArrowsWidget(QWidget):
         self._elapsed.start()
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.update)
-        self._timer.start(45)
+        self._timer.start(60)
 
     def set_active(self, active: bool):
         self.setVisible(active)
         if active:
             self._elapsed.restart()
             if not self._timer.isActive():
-                self._timer.start(45)
+                self._timer.start(60)
         else:
             if self._timer.isActive():
                 self._timer.stop()
@@ -172,46 +172,48 @@ class _CascadingArrowsWidget(QWidget):
 
         rect = QRectF(2, 2, self.width() - 4, self.height() - 4)
         bg = QColor("#081C2C")
-        bg.setAlpha(190)
-        border = QColor(_C["cyan"])
-        border.setAlpha(110)
+        bg.setAlpha(205)
+        border = QColor(_C["cyan_bright"])
+        border.setAlpha(140)
         p.setBrush(QBrush(bg))
-        p.setPen(QPen(border, 1.5))
+        p.setPen(QPen(border, 1.6))
         p.drawRoundedRect(rect, 16, 16)
 
-        # Fase continua 0..1 cada 1.15 segundos para efecto cascada descendente
-        phase = (self._elapsed.elapsed() % 1150) / 1150.0
+        # Fase continua 0..1 cada 1.10s para cascada descendente clara y brillante
+        phase = (self._elapsed.elapsed() % 1100) / 1100.0
         cx = self.width() / 2.0
-        base_ys = (54.0, 108.0, 162.0)
+        base_ys = (52.0, 106.0, 160.0)
 
         for idx, base_y in enumerate(base_ys):
-            # Ola de brillo que viaja de arriba hacia abajo (idx 0 -> 1 -> 2)
-            dist = (phase - idx * 0.24) % 1.0
-            # Pico suave en dist ~ 0.0..0.5
-            wave = max(0.0, math.cos(min(dist, 0.5) * math.pi * 2.0)) if dist < 0.5 else 0.0
-            # Ligerísimo desplazamiento descendente coordinado sin saltos
-            dy = math.sin(phase * 2.0 * math.pi) * 4.5
+            # Distancia cíclica al frente de onda descendente (siempre >= 0.25 de brillo base)
+            dist = abs(((phase - idx * 0.28 + 0.5) % 1.0) - 0.5)
+            wave = max(0.0, 1.0 - (dist / 0.34))
+            dy = wave * 5.0
             y = base_y + dy
 
-            alpha = int(75 + 180 * wave)
-            col = QColor(_C["cyan_bright"] if wave > 0.45 else _C["cyan"])
+            alpha = int(105 + 150 * wave)
+            if wave > 0.65:
+                col = QColor("#A5F3FC")
+            elif wave > 0.30:
+                col = QColor(_C["cyan_bright"])
+            else:
+                col = QColor(_C["cyan"])
             col.setAlpha(alpha)
 
-            stroke = 4.6 + 1.4 * wave
+            stroke = 4.8 + 1.8 * wave
             p.setPen(QPen(col, stroke, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.setBrush(Qt.NoBrush)
 
-            w_arm = 22.0
-            h_arm = 13.0
+            w_arm = 24.0
+            h_arm = 14.0
             path = QPainterPath()
             path.moveTo(cx - w_arm, y - h_arm)
             path.lineTo(cx, y + h_arm * 0.55)
             path.lineTo(cx + w_arm, y - h_arm)
             p.drawPath(path)
 
-        # Etiqueta discreta al pie del módulo de flechas
         lbl_col = QColor(_C["cyan_bright"])
-        lbl_col.setAlpha(220)
+        lbl_col.setAlpha(235)
         p.setPen(lbl_col)
         p.setFont(_make_font(8.2, bold=True))
         p.drawText(QRectF(4, self.height() - 28, self.width() - 8, 20), Qt.AlignCenter, "AQUÍ ABAJO")
@@ -776,7 +778,8 @@ class _MainWindow(QMainWindow):
         self._lbl_sub.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
 
         self._detail_pill = _DetailPill()
-        self._detail_pill.set_detail("📲 También puedes abrir desde la app SantaDoor", _C["cyan"])
+        self._detail_pill.setFixedWidth(402)
+        self._detail_pill.set_detail("App SantaDoor disponible · Entrada con móvil", _C["cyan"])
 
         text_vbox.addWidget(self._lbl_eyebrow)
         text_vbox.addWidget(self._lbl_title)
@@ -847,9 +850,10 @@ class _MainWindow(QMainWindow):
         b.sig_cache.connect(self._on_cache)
 
     def _set_text_column_wide(self, wide: bool):
-        w = 522 if wide else 415
+        w = 522 if wide else 402
         self._lbl_title.setMaximumWidth(w)
         self._lbl_sub.setMaximumWidth(w)
+        self._detail_pill.setFixedWidth(w)
         self._lbl_title.setWordWrap(wide)
         self._arrows_panel.set_active(not wide)
 
@@ -873,8 +877,7 @@ class _MainWindow(QMainWindow):
         self._lbl_sub.setText("Coloca tu tarjeta, llavero o móvil en el lector inferior")
         _set_label_color(self._lbl_sub, _C["slate"])
 
-        self._detail_pill.setFixedWidth(415)
-        self._detail_pill.set_detail("📲 También puedes abrir desde la app SantaDoor", _C["cyan"])
+        self._detail_pill.set_detail("App SantaDoor disponible · Entrada con móvil", _C["cyan"])
 
     @pyqtSlot(str)
     def _on_verifying(self, card_id: str):
