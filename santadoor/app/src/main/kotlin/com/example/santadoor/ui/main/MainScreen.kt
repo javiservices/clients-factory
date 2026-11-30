@@ -91,7 +91,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.santadoor.R
-import com.example.santadoor.ui.qr.QrCodeGenerator
 
 // Paleta corporativa premium Santamaría Gym
 val GymPrimary = Color(0xFFE11D48)       // Crimson 600
@@ -860,85 +859,7 @@ private fun CentralUnlockButton(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Pestaña 2: Pase QR de Acceso
-// ─────────────────────────────────────────────────────────────────────────────
-
-@Composable
-private fun QrTab(state: MainUiState) {
-    val qrBitmap = remember(state.cardId) {
-        QrCodeGenerator.generateQrBitmap(state.cardId.ifEmpty { state.userDni }, 600)
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "Pase Digital de Acceso",
-            color = Color.White,
-            fontSize = 19.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "Presenta este código frente al escáner óptico del torno",
-            color = GymTextMuted,
-            fontSize = 12.sp,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Contenedor del código QR
-        Box(
-            modifier = Modifier
-                .size(280.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color.White)
-                .border(4.dp, GymPrimary, RoundedCornerShape(24.dp))
-                .shadow(16.dp, RoundedCornerShape(24.dp), spotColor = GymPrimary),
-            contentAlignment = Alignment.Center
-        ) {
-            if (qrBitmap != null) {
-                Image(
-                    bitmap = qrBitmap,
-                    contentDescription = "Pase QR",
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp)
-                )
-            } else {
-                CircularProgressIndicator(color = GymPrimary)
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Text(
-            text = state.clientName,
-            color = Color.White,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "ID Socio: ${state.memberCode.ifEmpty { state.userDni }}",
-            color = GymGold,
-            fontSize = 14.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = state.subscriptionType,
-            color = GymTextMuted,
-            fontSize = 12.sp
-        )
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Pestaña 3: Mi Perfil / Ajustes de Socio (SIN CLAVE API VISIBLE)
+// Pestaña 2: Mi Perfil / Ajustes de Socio (SIN CLAVE API VISIBLE)
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable

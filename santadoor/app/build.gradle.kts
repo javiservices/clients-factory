@@ -48,9 +48,6 @@ dependencies {
   implementation(composeBom)
   androidTestImplementation(composeBom)
 
-  // QR Code generator
-  implementation("com.google.zxing:core:3.5.3")
-
   // Core Android dependencies
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)
