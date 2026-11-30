@@ -23,6 +23,8 @@ class SoundPlayer:
         self.path_read    = os.path.join(SOUNDS_DIR, "card_read.wav")
         self.path_granted = os.path.join(SOUNDS_DIR, "access_granted.wav")
         self.path_denied  = os.path.join(SOUNDS_DIR, "access_denied.wav")
+        self._play_lock   = threading.Lock()
+        self._active_proc = None
 
         self._ensure_sound_files()
         self._ensure_hdmi_sink()
@@ -117,9 +119,34 @@ class SoundPlayer:
             if not os.path.exists(filepath):
                 return
             env = dict(os.environ, XDG_RUNTIME_DIR="/run/user/1000")
-            res = subprocess.run(["aplay", "-q", "-D", "sysdefault:CARD=vc4hdmi", filepath], capture_output=True, timeout=3)
-            if res.returncode != 0:
-                subprocess.run(["pw-play", filepath], env=env, capture_output=True, timeout=3)
+            with self._play_lock:
+                # Cortar sonido previo (ej. beep de lectura) si aún está sonando
+                if self._active_proc and self._active_proc.poll() is None:
+                    try:
+                        self._active_proc.terminate()
+                        self._active_proc.wait(timeout=0.3)
+                    except Exception:
+                        pass
+                try:
+                    proc = subprocess.Popen(
+                        ["aplay", "-q", "-D", "sysdefault:CARD=vc4hdmi", filepath],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    self._active_proc = proc
+                except Exception:
+                    proc = None
+
+            if proc is not None:
+                ret = proc.wait(timeout=3)
+                if ret != 0:
+                    subprocess.run(
+                        ["pw-play", filepath],
+                        env=env,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=3,
+                    )
 
         threading.Thread(target=run, daemon=True).start()
 

@@ -1,18 +1,20 @@
 # Control de Acceso RFID — Santamaría Gym (Raspberry Pi)
 
-Copia exacta del código desplegado en la Raspberry Pi de la entrada (`/home/jsaenz/raspberry_access_control`).
+Código desplegado en la Raspberry Pi de la entrada (`/home/jsaenz/raspberry_access_control`), optimizado específicamente para pantalla de **800×480 px** en Raspberry Pi 3B+.
 
-## Arquitectura y módulos
+## Funcionalidades incluidas
 
-- `access_control.py`: Orquestador principal. Lee UIDs desde `RFIDReader`, consulta `GET /api/check-card`, reproduce sonido (`SoundPlayer`), acciona el relé del torno (`LockControl`) y actualiza el HUD fullscreen (`DisplayGUI`).
-- `rfid_reader.py`: Inicialización auto-detectada del lector MFRC522 por SPI (`/dev/spidev0.0` / `0.1` a 500/1000/250 kHz) y lectura de UIDs en hexadecimal.
-- `MFRC522.py` / `MFRC522-python/`: Driver de bajo nivel MFRC522 (requiere `SPI-Py` + `spidev`).
-- `lock_control.py`: Control del relé en **GPIO 17 (BCM)**. Activa en `HIGH` durante `duration` segundos y vuelve a `LOW` + `GPIO.IN` (alta impedancia) en reposo.
-- `display_gui.py`: HUD fullscreen PyQt5 (`800x480` responsive) con estados idle/verificando/concedido/denegado/error e indicadores de diagnóstico (Red / API / RFID).
-- `sound_player.py`: Generador y reproductor de tonos WAV seguros (`sounds/*.wav`) vía `aplay` (HDMI) o `pw-play` (PipeWire).
-- `start.sh` / `stop.sh`: Scripts de arranque (exporta `DISPLAY=:0`, configura audio HDMI por defecto con `wpctl` y lanza `python3 access_control.py` dentro de `venv/`).
-- `autostart/access_control.desktop`: Lanzador de escritorio (`~/.config/autostart/access_control.desktop`) para iniciar al arrancar la sesión gráfica.
-- `check_hardware.py` / `test_rele*.py`: Utilidades manuales de diagnóstico de red/SPI/relé.
+- **Lectura RFID en tiempo real** (`MFRC522` vía SPI con autodetección).
+- **Apertura remota desde app SantaDoor** (`GET /api/door/pending-unlock`).
+- **Modo de emergencia Offline** (`GET /api/authorized-cards` cacheado en memoria y disco cada 10 min, con soporte de bonos por sesiones, fechas de fin y acceso ilimitado).
+- **Avisos preventivos de cuota / pases** en banda ámbar (`warning` / `warning_message`).
+- **Mensaje de bienvenida personalizado** (`welcome_message`).
+- **HUD exclusivo 800×480 sin lag:**
+  - Pintado vectorial directo con `QPainter` y `QPalette` sin repolishing CSS en runtime.
+  - Ajuste automático de fuente para nombres largos sin solapes.
+  - Zona fija siempre visible para frases motivadoras.
+  - Banda inferior con flechas señalando el lector RFID debajo de la pantalla.
+  - Sin visualización de aforo (reservado exclusivamente al panel de administración).
 
 ## Recuperación rápida en una Raspberry Pi nueva
 
