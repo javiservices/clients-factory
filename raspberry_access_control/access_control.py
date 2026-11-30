@@ -6,7 +6,7 @@ from rfid_reader import RFIDReader
 from lock_control import LockControl
 from display_gui import DisplayGUI
 from sound_player import SoundPlayer
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from io import BytesIO
 import requests
 import threading
@@ -38,7 +38,7 @@ API_KEY             = "S@NT4M@R146YM"
 HEADERS             = {"X-Api-Key": API_KEY}
 
 DIAG_INTERVAL       = 20    # segundos entre comprobaciones de diagnóstico
-CACHE_SYNC_INTERVAL = 600   # segundos entre sincronizaciones de caché offline (10 min)
+SYNC_SCHEDULE_TIMES = ((7, 30), (15, 0), (21, 0))  # Sincronización L-S (domingo cerrado)
 CACHE_FILE          = os.path.join(BASE_DIR, "offline_cards_cache.json")
 OFFLINE_LOGS_FILE   = os.path.join(BASE_DIR, "offline_access_pending.json")
 PHOTO_CACHE_DIR     = os.path.join(BASE_DIR, "photo_cache")
@@ -379,11 +379,40 @@ class AccessControl:
     # ------------------------------------------------------------------
     # Hilos en segundo plano
     # ------------------------------------------------------------------
+    @staticmethod
+    def _next_sync_datetime(now: datetime) -> datetime:
+        """Devuelve la próxima hora programada (07:30, 15:00, 21:00) de lunes a sábado."""
+        for day_offset in range(8):
+            day = now.date() + timedelta(days=day_offset)
+            if day.weekday() == 6:  # Domingo cerrado
+                continue
+            for hour, minute in SYNC_SCHEDULE_TIMES:
+                candidate = datetime(day.year, day.month, day.day, hour, minute, 0)
+                if candidate > now:
+                    return candidate
+        return now + timedelta(hours=12)
+
     def _cache_sync_loop(self):
         time.sleep(3.0)
-        while self.running:
+        if not self.running:
+            return
+
+        if not os.path.exists(CACHE_FILE):
+            logging.info("🔄 Sin caché local previa; realizando sincronización inicial...")
             self.sync_offline_cache()
-            time.sleep(CACHE_SYNC_INTERVAL)
+
+        while self.running:
+            next_sync = self._next_sync_datetime(datetime.now())
+            logging.info(f"🗓️ Próxima sincronización offline programada: {next_sync.strftime('%Y-%m-%d %H:%M')}")
+            while self.running:
+                remaining = (next_sync - datetime.now()).total_seconds()
+                if remaining <= 0:
+                    break
+                time.sleep(min(30.0, remaining))
+            if not self.running:
+                break
+            logging.info("⏰ Ejecutando sincronización offline programada...")
+            self.sync_offline_cache()
 
     def _remote_unlock_loop(self):
         """Escucha solicitudes de apertura remota originadas desde la app SantaDoor."""

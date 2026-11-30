@@ -6,7 +6,7 @@ Código desplegado en la Raspberry Pi de la entrada (`/home/jsaenz/raspberry_acc
 
 - **Lectura RFID en tiempo real** (`MFRC522` vía SPI con autodetección).
 - **Apertura remota desde app SantaDoor** (`GET /api/door/pending-unlock`).
-- **Modo de emergencia Offline** (`GET /api/authorized-cards` cacheado en memoria y disco cada 10 min, con soporte de bonos por sesiones, fechas de fin y acceso ilimitado).
+- **Modo de emergencia Offline** (`GET /api/authorized-cards` cacheado en memoria y disco a las **07:30, 15:00 y 21:00** de lunes a sábado —domingos cerrado—, con soporte de bonos por sesiones, fechas de fin y acceso ilimitado).
 - **Avisos preventivos de cuota / pases** en banda ámbar (`warning` / `warning_message`).
 - **Mensaje de bienvenida personalizado** (`welcome_message`).
 - **HUD exclusivo 800×480 sin lag:**
