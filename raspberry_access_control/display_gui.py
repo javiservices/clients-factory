@@ -708,10 +708,10 @@ class _MainWindow(QMainWindow):
         title_row.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
 
         self._lbl_title = QLabel("ACERCA TU TARJETA")
-        self._lbl_title.setFont(_make_font(21.0, bold=True))
+        self._lbl_title.setFont(_make_font(20.0, bold=True))
         _set_label_color(self._lbl_title, _C["white"])
-        self._lbl_title.setWordWrap(True)
-        self._lbl_title.setMaximumWidth(508)
+        self._lbl_title.setWordWrap(False)
+        self._lbl_title.setMaximumWidth(450)
         self._lbl_title.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Maximum)
 
         self._idle_arrows = _DownArrowsWidget()
@@ -804,8 +804,9 @@ class _MainWindow(QMainWindow):
         _set_label_color(self._lbl_eyebrow, _C["cyan"])
 
         self._idle_arrows.setVisible(True)
+        self._lbl_title.setWordWrap(False)
         self._lbl_title.setMaximumWidth(450)
-        self._lbl_title.setFont(_make_font(21.0, bold=True))
+        self._lbl_title.setFont(_make_font(20.0, bold=True))
         self._lbl_title.setText("ACERCA TU TARJETA")
         _set_label_color(self._lbl_title, _C["white"])
 
@@ -819,6 +820,7 @@ class _MainWindow(QMainWindow):
     def _on_verifying(self, card_id: str):
         self._reset_timer.stop()
         self._idle_arrows.setVisible(False)
+        self._lbl_title.setWordWrap(True)
         self._lbl_title.setMaximumWidth(508)
 
         self._card.set_accent(_C["amber"])
@@ -841,6 +843,7 @@ class _MainWindow(QMainWindow):
     @pyqtSlot(str, str, str, str, str, str)
     def _on_granted(self, name: str, detail: str, welcome_msg: str, warning_msg: str, source_badge: str, photo_path: str):
         self._idle_arrows.setVisible(False)
+        self._lbl_title.setWordWrap(True)
         self._lbl_title.setMaximumWidth(508)
 
         is_offline = "OFFLINE" in (source_badge or "").upper()
@@ -883,6 +886,7 @@ class _MainWindow(QMainWindow):
     @pyqtSlot(str, str, str)
     def _on_denied(self, message: str, detail: str, source_badge: str):
         self._idle_arrows.setVisible(False)
+        self._lbl_title.setWordWrap(True)
         self._lbl_title.setMaximumWidth(508)
 
         self._card.set_accent(_C["red"])
@@ -907,6 +911,7 @@ class _MainWindow(QMainWindow):
     @pyqtSlot(str, str)
     def _on_error(self, message: str, detail: str):
         self._idle_arrows.setVisible(False)
+        self._lbl_title.setWordWrap(True)
         self._lbl_title.setMaximumWidth(508)
 
         self._card.set_accent(_C["amber"])
