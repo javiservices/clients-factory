@@ -1,0 +1,119 @@
+# access_control.py
+# Lógica principal: lectura RFID, consulta HTTP, control de cerradura y GUI
+
+from rfid_reader import RFIDReader
+from lock_control import LockControl
+from display_gui import DisplayGUI
+from datetime import datetime
+import requests
+import threading
+import time
+import logging
+
+logging.basicConfig(
+    filename="/tmp/access_debug.log",
+    level=logging.DEBUG,
+    format="%(asctime)s %(levelname)s %(message)s",
+    force=True
+)
+
+SERVER_URL       = "http://89.167.18.11/api/check-card"
+HEALTH_URL       = "http://89.167.18.11/api/check-card"
+API_KEY           = "S@NT4M@R146YM"
+HEADERS           = {"X-Api-Key": API_KEY}
+HEALTH_INTERVAL  = 300  # segundos entre comprobaciones
+
+class AccessControl:
+    def __init__(self):
+        self.rfid = RFIDReader()
+        self.lock = LockControl()
+        self.display = DisplayGUI()
+        self.running = True
+
+    def check_card(self, card_id):
+        try:
+            url = f"{SERVER_URL}?card_id={card_id}"
+            logging.info(f"Consultando servidor: {url}")
+            response = requests.get(url, headers=HEADERS, timeout=5)
+            logging.info(f"Respuesta HTTP: {response.status_code} — {response.text[:200]}")
+            self.display.set_server_online(True)
+
+            # Intentar parsear el JSON en cualquier código HTTP (200, 404, etc.)
+            try:
+                data = response.json()
+                if data.get("success"):
+                    name = data["client"]["name"]
+                    self.lock.unlock()
+                    self.display.show_access_granted(name)
+                else:
+                    message = data.get("message", "Acceso Denegado")
+                    self.display.show_access_denied(message)
+            except ValueError:
+                # Respuesta no es JSON → error real del servidor
+                self.display.show_server_error(f"Error HTTP {response.status_code}")
+        except requests.exceptions.ConnectionError:
+            logging.error("ConnectionError: Sin conexión con el servidor")
+            self.display.show_server_error("Sin conexión con el servidor")
+        except requests.exceptions.Timeout:
+            logging.error("Timeout: Tiempo de espera agotado")
+            self.display.show_server_error("Tiempo de espera agotado")
+        except Exception as e:
+            logging.error(f"Excepción inesperada: {e}", exc_info=True)
+            self.display.show_server_error(f"Error: {str(e)}")
+
+    def _health_check_loop(self):
+        """Comprueba la conectividad con el servidor cada HEALTH_INTERVAL segundos."""
+        while self.running:
+            ts = datetime.now().strftime("%H:%M")
+            self.display.show_server_checking()
+            try:
+                r = requests.get(HEALTH_URL, headers=HEADERS, timeout=5)
+                # Cualquier respuesta HTTP significa que el servidor es accesible
+                self.display.set_server_online(True, ts)
+            except requests.exceptions.ConnectionError:
+                self.display.set_server_online(False, ts)
+            except requests.exceptions.Timeout:
+                self.display.set_server_online(False, ts)
+            except Exception:
+                self.display.set_server_online(False, ts)
+            time.sleep(HEALTH_INTERVAL)
+
+    def run(self):
+        def loop():
+            logging.info("=" * 60)
+            logging.info("Bucle RFID iniciado — esperando tarjetas ...")
+            logging.info("=" * 60)
+            _poll_count   = 0
+            _heartbeat_at = time.time() + 30  # primer heartbeat a los 30 s
+
+            while self.running:
+                _poll_count += 1
+
+                # Heartbeat cada 30 s para confirmar que el hilo sigue vivo
+                if time.time() >= _heartbeat_at:
+                    logging.debug(f"[RFID LOOP] vivo — {_poll_count} polls desde el último heartbeat")
+                    _poll_count   = 0
+                    _heartbeat_at = time.time() + 30
+
+                card_id = self.rfid.read_card()
+                if card_id:
+                    logging.info(f"[RFID LOOP] Tarjeta detectada: {card_id} — consultando servidor ...")
+                    self.display.show_verifying(card_id)
+                    self.check_card(card_id)
+                    time.sleep(1)  # pausa anti-doble-lectura
+                else:
+                    time.sleep(0.1)
+        threading.Thread(target=loop, daemon=True).start()
+        threading.Thread(target=self._health_check_loop, daemon=True).start()
+        self.display.mainloop()
+
+    def cleanup(self):
+        self.lock.cleanup()   # gpiozero primero
+        self.rfid.cleanup()   # GPIO.cleanup() al final
+
+if __name__ == "__main__":
+    ac = AccessControl()
+    try:
+        ac.run()
+    except KeyboardInterrupt:
+        ac.cleanup()

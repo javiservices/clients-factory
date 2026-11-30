@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Control de Acceso RFID
+Exec=/home/jsaenz/raspberry_access_control/start.sh
+Path=/home/jsaenz/raspberry_access_control
+X-GNOME-Autostart-enabled=true
