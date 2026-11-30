@@ -524,14 +524,19 @@ class ApiCardController extends AbstractController
             }
         }
 
+        $welcomeCustom = $client->getWelcomeMessage();
+        $photoUrl = $client->getPhoto() ? '/uploads/clients/' . $client->getPhoto() : null;
+
         // Registrar señal en caché para que Raspberry Pi / ESP32 accione el relé
         $item = $this->cache->getItem('remote_door_unlock_signal');
         $item->set([
-            'client_id'   => $client->getId(),
-            'client_name' => $client->getName() . ' ' . $client->getSurname(),
-            'timestamp'   => time(),
-            'source'      => $data['source'] ?? 'santadoor_remote',
-            'distance_m'  => round($distanceMeters, 1),
+            'client_id'       => $client->getId(),
+            'client_name'     => trim($client->getName() . ' ' . $client->getSurname()),
+            'photo_url'       => $photoUrl,
+            'welcome_message' => $welcomeCustom ? trim($welcomeCustom) : null,
+            'timestamp'       => time(),
+            'source'          => $data['source'] ?? 'santadoor_remote',
+            'distance_m'      => round($distanceMeters, 1),
         ]);
         $item->expiresAfter(15);
         $this->cache->save($item);
@@ -676,6 +681,7 @@ class ApiCardController extends AbstractController
                 'card_code'        => $client->getCardCode(),
                 'client_id'        => $client->getId(),
                 'name'             => trim($client->getName() . ' ' . $client->getSurname()),
+                'photo_url'        => $client->getPhoto() ? '/uploads/clients/' . $client->getPhoto() : null,
                 'end_date'         => $endDate?->format('Y-m-d'),
                 'is_daily_pass'    => $isDailyPass,
                 'remaining_passes' => $remPasses,

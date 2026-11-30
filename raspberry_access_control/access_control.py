@@ -1,12 +1,13 @@
 # access_control.py
 # Lógica principal: lectura RFID, consulta HTTP con Keep-Alive, modo offline,
-# apertura remota SantaDoor, avisos preventivos, mensaje personalizado, relé y HUD PyQt5.
+# caché de fotos locales (WebP->PNG vía Pillow), apertura remota SantaDoor, relé y HUD PyQt5.
 
 from rfid_reader import RFIDReader
 from lock_control import LockControl
 from display_gui import DisplayGUI
 from sound_player import SoundPlayer
 from datetime import datetime, date
+from io import BytesIO
 import requests
 import threading
 import socket
@@ -14,6 +15,12 @@ import time
 import os
 import json
 import logging
+
+try:
+    from PIL import Image, ImageOps
+    _HAS_PIL = True
+except Exception:
+    _HAS_PIL = False
 
 logging.basicConfig(
     filename="/tmp/access_debug.log",
@@ -34,6 +41,7 @@ DIAG_INTERVAL       = 20    # segundos entre comprobaciones de diagnóstico
 CACHE_SYNC_INTERVAL = 600   # segundos entre sincronizaciones de caché offline (10 min)
 CACHE_FILE          = os.path.join(BASE_DIR, "offline_cards_cache.json")
 OFFLINE_LOGS_FILE   = os.path.join(BASE_DIR, "offline_access_pending.json")
+PHOTO_CACHE_DIR     = os.path.join(BASE_DIR, "photo_cache")
 
 
 def _new_http_session() -> requests.Session:
@@ -45,6 +53,7 @@ def _new_http_session() -> requests.Session:
 class AccessControl:
     def __init__(self):
         logging.info("Iniciando componentes del sistema de control de acceso...")
+        os.makedirs(PHOTO_CACHE_DIR, exist_ok=True)
         self.rfid = RFIDReader()
         self.lock = LockControl()
         self.sound = SoundPlayer()
@@ -63,6 +72,65 @@ class AccessControl:
         self._cache_lock = threading.Lock()
         self._cards_by_code = {}
         self._load_cache_from_disk()
+
+    # ------------------------------------------------------------------
+    # Caché local de fotos (convierte WebP/JPG/PNG a 140x140 PNG para Qt5)
+    # ------------------------------------------------------------------
+    def _photo_cache_path(self, photo_url: str) -> str:
+        if not photo_url:
+            return ""
+        base = os.path.basename(str(photo_url).split("?")[0]).strip()
+        if not base:
+            return ""
+        stem = os.path.splitext(base)[0]
+        return os.path.join(PHOTO_CACHE_DIR, f"{stem}.png")
+
+    def _get_cached_photo_path(self, photo_url: str) -> str:
+        path = self._photo_cache_path(photo_url)
+        return path if (path and os.path.exists(path)) else ""
+
+    def _ensure_photo_cached(self, photo_url: str, session: requests.Session = None) -> str:
+        """Descarga y convierte la foto a PNG 140x140 si aún no existe en disco."""
+        if not photo_url or not _HAS_PIL:
+            return ""
+        target_path = self._photo_cache_path(photo_url)
+        if not target_path:
+            return ""
+        if os.path.exists(target_path):
+            return target_path
+
+        try:
+            full_url = photo_url if str(photo_url).startswith("http") else f"{SERVER_BASE_URL}{photo_url}"
+            http = session or _new_http_session()
+            resp = http.get(full_url, timeout=(2.0, 4.0))
+            if resp.status_code != 200 or not resp.content:
+                return ""
+
+            img = Image.open(BytesIO(resp.content))
+            img = ImageOps.exif_transpose(img).convert("RGBA")
+            img = ImageOps.fit(img, (140, 140), method=Image.Resampling.LANCZOS)
+
+            tmp_path = f"{target_path}.tmp"
+            img.save(tmp_path, format="PNG", optimize=True)
+            os.replace(tmp_path, target_path)
+            return target_path
+        except Exception as e:
+            logging.debug(f"No se pudo cachear foto {photo_url}: {e}")
+            return ""
+
+    def _fetch_photo_async_and_update(self, photo_url: str):
+        if not photo_url:
+            return
+
+        def task():
+            path = self._ensure_photo_cached(photo_url)
+            if path:
+                try:
+                    self.display.update_granted_photo(path)
+                except Exception:
+                    pass
+
+        threading.Thread(target=task, daemon=True).start()
 
     # ------------------------------------------------------------------
     # Caché Offline (Carga en disco, sincronización y fallback)
@@ -89,7 +157,7 @@ class AccessControl:
             logging.warning(f"No se pudo leer caché offline en disco: {e}")
 
     def sync_offline_cache(self):
-        """Descarga del servidor la lista de tarjetas autorizadas y la guarda atómicamente."""
+        """Descarga del servidor las tarjetas autorizadas y pre-cachea fotos faltantes."""
         try:
             resp = self._cache_http.get(
                 AUTH_CARDS_URL,
@@ -112,6 +180,16 @@ class AccessControl:
                         self.display.update_cache_count(len(indexed))
                     except Exception:
                         pass
+
+                    # Pre-cachear fotos faltantes en este hilo secundario (0ms al fichar)
+                    downloaded = 0
+                    for c in data["cards"]:
+                        p_url = c.get("photo_url")
+                        if p_url and not self._get_cached_photo_path(p_url):
+                            if self._ensure_photo_cached(p_url, session=self._cache_http):
+                                downloaded += 1
+                    if downloaded:
+                        logging.info(f"📸 Fotos pre-cacheadas para acceso instantáneo: {downloaded}")
                     return True
             logging.warning(f"No se pudo sincronizar caché offline (HTTP {resp.status_code})")
         except Exception as e:
@@ -132,6 +210,7 @@ class AccessControl:
         is_daily = bool(matched_card.get("is_daily_pass", False))
         rem_passes = matched_card.get("remaining_passes", 0) or 0
         end_date_str = matched_card.get("end_date")
+        photo_path = self._get_cached_photo_path(matched_card.get("photo_url", ""))
 
         if is_daily:
             if rem_passes <= 0:
@@ -170,6 +249,7 @@ class AccessControl:
             detail=detail,
             welcome_message="Validación local de emergencia",
             source_badge="MODO OFFLINE",
+            photo_path=photo_path,
         )
         self._record_offline_access(clean_card_id, client_name)
         return True
@@ -230,8 +310,9 @@ class AccessControl:
                 name = client.get("name", "")
                 surname = client.get("surname", "")
                 full_name = f"{name} {surname}".strip() if surname else name
+                photo_url = client.get("photoUrl") or client.get("photo_url") or ""
+                cached_photo = self._get_cached_photo_path(photo_url)
 
-                # Información de suscripción (soporta bonos, fecha fin y acceso ilimitado)
                 sub = data.get("subscription", {})
                 sub_type = sub.get("type", "Activa")
                 end_date = sub.get("endDate")
@@ -261,7 +342,12 @@ class AccessControl:
                     welcome_message=welcome_custom,
                     warning_message=warning_msg,
                     source_badge="AUTORIZADO",
+                    photo_path=cached_photo,
                 )
+
+                # Si el socio tiene foto nueva sin cachear aún, descargarla en paralelo sin frenar la apertura
+                if photo_url and not cached_photo:
+                    self._fetch_photo_async_and_update(photo_url)
             else:
                 message = data.get("message", "Acceso Denegado")
                 client = data.get("client", {})
@@ -313,15 +399,22 @@ class AccessControl:
                     if res.get("unlock") and res.get("data"):
                         data = res["data"]
                         client_name = (data.get("client_name") or "Socio App Móvil").strip()
+                        welcome_custom = (data.get("welcome_message") or "").strip() or "Acceso autorizado con SantaDoor"
+                        photo_url = data.get("photo_url") or ""
+                        cached_photo = self._get_cached_photo_path(photo_url)
+
                         logging.info(f"📱 Apertura remota SantaDoor para {client_name}")
                         self.sound.play_access_granted()
                         self.lock.unlock(duration=2.0)
                         self.display.show_access_granted(
                             client_name,
                             detail="Apertura remota desde app móvil",
-                            welcome_message="Acceso autorizado con SantaDoor",
+                            welcome_message=welcome_custom,
                             source_badge="SANTADOOR",
+                            photo_path=cached_photo,
                         )
+                        if photo_url and not cached_photo:
+                            self._fetch_photo_async_and_update(photo_url)
             except Exception:
                 pass
             time.sleep(0.8)
@@ -401,7 +494,6 @@ class AccessControl:
         threading.Thread(target=self._cache_sync_loop, daemon=True).start()
         threading.Thread(target=self._remote_unlock_loop, daemon=True).start()
 
-        # Loop de GUI en el hilo principal (PyQt5)
         self.display.mainloop()
 
     def cleanup(self):

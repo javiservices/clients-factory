@@ -4,3 +4,4 @@ __pycache__/
 *.pyo
 *.log
 offline_*.json
+photo_cache/

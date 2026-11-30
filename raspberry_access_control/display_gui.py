@@ -2,7 +2,7 @@
 # Arquitectura de alto rendimiento para Raspberry Pi 3B+:
 # - Sin re-parseo de QSS/CSS en tiempo real (cero lag y transiciones < 1 ms).
 # - Pintado vectorial ligero con QPainter y QPalette/QFont preconfigurados.
-# - Layout horizontal en tarjeta + zonas dedicadas sin solapes ni recortes.
+# - Avatar circular del socio al aprobar + flechas hacia el lector inferior.
 
 import sys
 import os
@@ -25,7 +25,7 @@ from PyQt5.QtCore import (
 )
 from PyQt5.QtGui import (
     QPainter, QColor, QFont, QFontMetrics, QPen, QBrush,
-    QPainterPath, QCursor, QPalette, QLinearGradient,
+    QPainterPath, QCursor, QPalette, QLinearGradient, QPixmap,
 )
 
 # ─── Paleta Exclusiva Santamaría Gym ──────────────────────────────────────────
@@ -100,28 +100,67 @@ def _fit_font_to_box(text: str, base_pt: float, min_pt: float, max_width: int, m
 
 # ─── Puente Thread-Safe Hilos → GUI ───────────────────────────────────────────
 class _Bridge(QObject):
-    sig_verifying = pyqtSignal(str)
-    sig_granted   = pyqtSignal(str, str, str, str, str)
-    sig_denied    = pyqtSignal(str, str, str)
-    sig_error     = pyqtSignal(str, str)
-    sig_idle      = pyqtSignal()
-    sig_diag      = pyqtSignal(bool, bool, bool, int)
-    sig_cache     = pyqtSignal(int)
+    sig_verifying     = pyqtSignal(str)
+    sig_granted       = pyqtSignal(str, str, str, str, str, str)
+    sig_granted_photo = pyqtSignal(str)
+    sig_denied        = pyqtSignal(str, str, str)
+    sig_error         = pyqtSignal(str, str)
+    sig_idle          = pyqtSignal()
+    sig_diag          = pyqtSignal(bool, bool, bool, int)
+    sig_cache         = pyqtSignal(int)
 
 
-# ─── Icono Vectorial de Estado (Cero CPU en reposo) ────────────────────────────
+# ─── Flechas Vectoriales hacia Abajo (a la derecha de ACERCA TU TARJETA) ──────
+class _DownArrowsWidget(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(44, 34)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        cx, cy = self.width() / 2.0, self.height() / 2.0
+
+        # Fondo sutil redondeado + 2 pares de flechas cyan hacia abajo
+        rect = QRectF(1, 1, self.width() - 2, self.height() - 2)
+        bg = QColor(_C["cyan"])
+        bg.setAlpha(24)
+        border = QColor(_C["cyan"])
+        border.setAlpha(135)
+        p.setBrush(QBrush(bg))
+        p.setPen(QPen(border, 1.3))
+        p.drawRoundedRect(rect, 9, 9)
+
+        pen = QPen(_C["cyan"], 2.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        p.setPen(pen)
+        p.setBrush(Qt.NoBrush)
+        for dx in (-8.5, 8.5):
+            for dy in (-4.5, 2.5):
+                path = QPainterPath()
+                path.moveTo(cx + dx - 5.2, cy + dy - 2.5)
+                path.lineTo(cx + dx, cy + dy + 2.8)
+                path.lineTo(cx + dx + 5.2, cy + dy - 2.5)
+                p.drawPath(path)
+        p.end()
+
+
+# ─── Icono / Avatar Circular de Estado (Cero CPU en reposo) ──────────────────
 class _StatusIconWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._state = "idle"
+        self._avatar = None
         self._elapsed = QElapsedTimer()
         self._spinner_timer = QTimer(self)
         self._spinner_timer.timeout.connect(self.update)
-        self.setFixedSize(116, 116)
+        self.setFixedSize(124, 124)
         self.setAttribute(Qt.WA_TranslucentBackground)
 
-    def set_state(self, state: str):
+    def set_state(self, state: str, avatar: QPixmap = None):
+        self._avatar = avatar if state == "granted" else None
         if self._state == state and state != "verifying":
+            self.update()
             return
         self._state = state
         if state == "verifying":
@@ -133,17 +172,26 @@ class _StatusIconWidget(QWidget):
                 self._spinner_timer.stop()
         self.update()
 
+    def set_avatar(self, avatar: QPixmap):
+        if self._state == "granted":
+            self._avatar = avatar
+            self.update()
+
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
+        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
         cx, cy = self.width() / 2.0, self.height() / 2.0
-        r = min(self.width(), self.height()) * 0.43
+        r = min(self.width(), self.height()) * 0.42
         col = QColor(_C[_STATE_COLOR.get(self._state, "cyan")])
 
         if self._state == "verifying":
             self._draw_verifying(p, cx, cy, r, col)
         elif self._state == "granted":
-            self._draw_granted(p, cx, cy, r, col)
+            if self._avatar is not None and not self._avatar.isNull():
+                self._draw_granted_avatar(p, cx, cy, r, col, self._avatar)
+            else:
+                self._draw_granted(p, cx, cy, r, col)
         elif self._state == "denied":
             self._draw_denied(p, cx, cy, r, col)
         elif self._state == "error":
@@ -153,7 +201,6 @@ class _StatusIconWidget(QWidget):
         p.end()
 
     def _draw_idle(self, p: QPainter, cx, cy, r, col):
-        # Aro exterior con marcas técnicas
         halo = QColor(col)
         halo.setAlpha(24)
         p.setBrush(QBrush(halo))
@@ -167,7 +214,6 @@ class _StatusIconWidget(QWidget):
         p.drawLine(QPointF(cx, cy - r), QPointF(cx, cy - r + tick))
         p.drawLine(QPointF(cx, cy + r), QPointF(cx, cy + r - tick))
 
-        # Tarjeta RFID centrada + ondas
         cw, ch = r * 0.78, r * 0.52
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(col, 2.2))
@@ -213,6 +259,39 @@ class _StatusIconWidget(QWidget):
         path.lineTo(cx - r * 0.10, cy + r * 0.34)
         path.lineTo(cx + r * 0.44, cy - r * 0.30)
         p.drawPath(path)
+
+    def _draw_granted_avatar(self, p: QPainter, cx, cy, r, col, avatar: QPixmap):
+        # Avatar circular nítido recortado con QPainterPath + aro verde + sello de check
+        avatar_r = r * 1.04
+        avatar_rect = QRectF(cx - avatar_r, cy - avatar_r, avatar_r * 2, avatar_r * 2)
+
+        clip = QPainterPath()
+        clip.addEllipse(avatar_rect)
+        p.save()
+        p.setClipPath(clip)
+        p.drawPixmap(avatar_rect.toRect(), avatar)
+        p.restore()
+
+        # Aro exterior verde brillante
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(col, 3.2))
+        p.drawEllipse(avatar_rect)
+
+        # Insignia verde inferior derecha con tick blanco
+        bx = cx + avatar_r * 0.68
+        by = cy + avatar_r * 0.68
+        br = 15.0
+        p.setBrush(QBrush(col))
+        p.setPen(QPen(_C["card_bg"], 2.4))
+        p.drawEllipse(QRectF(bx - br, by - br, br * 2, br * 2))
+
+        p.setPen(QPen(QColor("#062614"), 2.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.setBrush(Qt.NoBrush)
+        tick = QPainterPath()
+        tick.moveTo(bx - 6.0, by + 0.5)
+        tick.lineTo(bx - 1.5, by + 5.0)
+        tick.lineTo(bx + 6.5, by - 4.5)
+        p.drawPath(tick)
 
     def _draw_denied(self, p: QPainter, cx, cy, r, col):
         fill = QColor(col)
@@ -293,7 +372,6 @@ class _DetailPill(QWidget):
             return
         self._text = text
         self._color = color
-        # Ajustar fuente y altura exacta al texto para evitar cortes
         fm = QFontMetrics(self._font)
         box = fm.boundingRect(0, 0, self.width() - 26, 200, Qt.AlignLeft | Qt.TextWordWrap, text)
         needed_h = max(36, min(68, box.height() + 16))
@@ -341,15 +419,12 @@ class _HeroCard(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
-
-        # Fondo sólido del contenedor para WA_OpaquePaintEvent
         p.fillRect(self.rect(), _C["bg"])
 
         rect = QRectF(1.5, 1.5, self.width() - 3, self.height() - 3)
         path = QPainterPath()
         path.addRoundedRect(rect, 16, 16)
 
-        # Degradado sutil hacia la esquina del icono
         grad = QLinearGradient(0, 0, self.width(), self.height())
         tint = QColor(self._accent)
         tint.setAlpha(22)
@@ -365,20 +440,17 @@ class _HeroCard(QWidget):
         p.setClipPath(path)
         p.fillRect(rect, grad)
 
-        # Barra superior de acento (4px)
         bar = QColor(self._accent)
         bar.setAlpha(230)
         p.fillRect(QRectF(0, 0, self.width(), 4), bar)
         p.setClipping(False)
 
-        # Borde nítido de la tarjeta
         border_col = QColor(self._accent)
         border_col.setAlpha(185)
         p.setPen(QPen(border_col, 2.0))
         p.setBrush(Qt.NoBrush)
         p.drawRoundedRect(rect, 16, 16)
 
-        # Divisor vertical entre columna de icono y texto
         p.setPen(QPen(_C["divider"], 1.2))
         p.drawLine(QPointF(196, 26), QPointF(196, self.height() - 26))
         p.end()
@@ -451,11 +523,9 @@ class _ReaderBanner(QWidget):
         p.setPen(QPen(border, 1.5))
         p.drawRoundedRect(rect, 10, 10)
 
-        # Flechas dobles hacia abajo a izquierda y derecha apuntando al lector físico
         self._draw_chevron_down(p, 28, self.height() / 2.0, _C["cyan"])
         self._draw_chevron_down(p, self.width() - 28, self.height() / 2.0, _C["cyan"])
 
-        # Texto principal claro e inequívoco
         p.setFont(self._font)
         p.setPen(_C["white"])
         main_rect = QRectF(52, 4, self.width() - 104, 21)
@@ -473,6 +543,7 @@ class _MainWindow(QMainWindow):
     def __init__(self, bridge: _Bridge):
         super().__init__()
         self._bridge = bridge
+        self._pixmap_cache = {}
 
         self.setWindowTitle("Santamaría Gimnasio · Control de Acceso")
         self.setCursor(QCursor(Qt.BlankCursor))
@@ -495,6 +566,22 @@ class _MainWindow(QMainWindow):
         self._quote_timer.timeout.connect(self._rotate_quote)
         self._quote_timer.start(30_000)
 
+    def _load_pixmap(self, photo_path: str):
+        if not photo_path:
+            return None
+        cached = self._pixmap_cache.get(photo_path)
+        if cached is not None and not cached.isNull():
+            return cached
+        if not os.path.exists(photo_path):
+            return None
+        pm = QPixmap(photo_path)
+        if pm.isNull():
+            return None
+        if len(self._pixmap_cache) >= 250:
+            self._pixmap_cache.clear()
+        self._pixmap_cache[photo_path] = pm
+        return pm
+
     def _build_ui(self):
         root = QWidget()
         root.setFixedSize(800, 480)
@@ -508,15 +595,10 @@ class _MainWindow(QMainWindow):
         vbox.setContentsMargins(0, 0, 0, 0)
         vbox.setSpacing(0)
 
-        # 1. Cabecera (46px)
         vbox.addWidget(self._make_header())
         vbox.addWidget(self._make_sep())
-
-        # 2. Zona Central (400px exactos = 800x480 sin scroll ni solapes)
         vbox.addWidget(self._make_center())
         vbox.addWidget(self._make_sep())
-
-        # 3. Barra de Estado / Diagnósticos (32px)
         vbox.addWidget(self._make_status_bar())
 
     def _make_sep(self) -> QWidget:
@@ -587,19 +669,18 @@ class _MainWindow(QMainWindow):
         vbox.setContentsMargins(16, 10, 16, 8)
         vbox.setSpacing(8)
 
-        # ── Tarjeta Principal (768x276) ──
         self._card = _HeroCard()
         card_hbox = QHBoxLayout(self._card)
-        card_hbox.setContentsMargins(14, 16, 22, 16)
+        card_hbox.setContentsMargins(14, 14, 22, 14)
         card_hbox.setSpacing(0)
 
-        # Columna izquierda: Icono + Píldora de estado (182px)
+        # Columna izquierda: Icono / Avatar + Píldora de estado (182px)
         left_col = QWidget()
         left_col.setFixedWidth(182)
         left_col.setAttribute(Qt.WA_TranslucentBackground)
         left_vbox = QVBoxLayout(left_col)
-        left_vbox.setContentsMargins(0, 6, 10, 6)
-        left_vbox.setSpacing(14)
+        left_vbox.setContentsMargins(0, 4, 10, 4)
+        left_vbox.setSpacing(10)
         left_vbox.setAlignment(Qt.AlignCenter)
 
         self._icon_widget = _StatusIconWidget()
@@ -620,12 +701,24 @@ class _MainWindow(QMainWindow):
         _set_label_color(self._lbl_eyebrow, _C["cyan"])
         self._lbl_eyebrow.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
+        # Fila de título: texto + flechas hacia abajo (solo visibles en reposo)
+        title_row = QHBoxLayout()
+        title_row.setContentsMargins(0, 0, 0, 0)
+        title_row.setSpacing(14)
+        title_row.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+
         self._lbl_title = QLabel("ACERCA TU TARJETA")
         self._lbl_title.setFont(_make_font(21.0, bold=True))
         _set_label_color(self._lbl_title, _C["white"])
         self._lbl_title.setWordWrap(True)
         self._lbl_title.setMaximumWidth(508)
-        self._lbl_title.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
+        self._lbl_title.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Maximum)
+
+        self._idle_arrows = _DownArrowsWidget()
+
+        title_row.addWidget(self._lbl_title)
+        title_row.addWidget(self._idle_arrows, alignment=Qt.AlignVCenter)
+        title_row.addStretch()
 
         self._lbl_sub = QLabel("Coloca tu tarjeta o llavero en el lector inferior")
         self._lbl_sub.setFont(_make_font(12.5, bold=False))
@@ -637,7 +730,7 @@ class _MainWindow(QMainWindow):
         self._detail_pill = _DetailPill()
 
         right_vbox.addWidget(self._lbl_eyebrow)
-        right_vbox.addWidget(self._lbl_title)
+        right_vbox.addLayout(title_row)
         right_vbox.addWidget(self._lbl_sub)
         right_vbox.addSpacing(2)
         right_vbox.addWidget(self._detail_pill)
@@ -645,7 +738,6 @@ class _MainWindow(QMainWindow):
         card_hbox.addWidget(left_col)
         card_hbox.addWidget(right_col, stretch=1)
 
-        # ── Frase Motivacional + Banda del Lector ──
         self._quote_bar = _QuoteBar(random.choice(_MOTIVATION))
         self._reader_banner = _ReaderBanner()
 
@@ -695,6 +787,7 @@ class _MainWindow(QMainWindow):
         b.sig_idle.connect(self._on_idle)
         b.sig_verifying.connect(self._on_verifying)
         b.sig_granted.connect(self._on_granted)
+        b.sig_granted_photo.connect(self._on_granted_photo)
         b.sig_denied.connect(self._on_denied)
         b.sig_error.connect(self._on_error)
         b.sig_diag.connect(self._on_diag)
@@ -710,6 +803,8 @@ class _MainWindow(QMainWindow):
         self._lbl_eyebrow.setText("CONTROL DE ACCESO")
         _set_label_color(self._lbl_eyebrow, _C["cyan"])
 
+        self._idle_arrows.setVisible(True)
+        self._lbl_title.setMaximumWidth(450)
         self._lbl_title.setFont(_make_font(21.0, bold=True))
         self._lbl_title.setText("ACERCA TU TARJETA")
         _set_label_color(self._lbl_title, _C["white"])
@@ -723,6 +818,9 @@ class _MainWindow(QMainWindow):
     @pyqtSlot(str)
     def _on_verifying(self, card_id: str):
         self._reset_timer.stop()
+        self._idle_arrows.setVisible(False)
+        self._lbl_title.setMaximumWidth(508)
+
         self._card.set_accent(_C["amber"])
         self._icon_widget.set_state("verifying")
         self._state_badge.set_badge("VERIFICANDO", _C["amber"])
@@ -740,13 +838,17 @@ class _MainWindow(QMainWindow):
 
         self._detail_pill.set_detail(f"UID Tarjeta: {card_id}" if card_id else "", _C["gray"])
 
-    @pyqtSlot(str, str, str, str, str)
-    def _on_granted(self, name: str, detail: str, welcome_msg: str, warning_msg: str, source_badge: str):
+    @pyqtSlot(str, str, str, str, str, str)
+    def _on_granted(self, name: str, detail: str, welcome_msg: str, warning_msg: str, source_badge: str, photo_path: str):
+        self._idle_arrows.setVisible(False)
+        self._lbl_title.setMaximumWidth(508)
+
         is_offline = "OFFLINE" in (source_badge or "").upper()
         accent = _C["amber"] if warning_msg else (_C["cyan"] if is_offline else _C["green"])
+        avatar = self._load_pixmap(photo_path)
 
         self._card.set_accent(_C["green"])
-        self._icon_widget.set_state("granted")
+        self._icon_widget.set_state("granted", avatar=avatar)
         self._state_badge.set_badge(source_badge or "AUTORIZADO", _C["cyan"] if is_offline else _C["green"])
 
         self._lbl_eyebrow.setText("¡ACCESO AUTORIZADO!")
@@ -772,8 +874,17 @@ class _MainWindow(QMainWindow):
 
         self._reset_timer.start(4500)
 
+    @pyqtSlot(str)
+    def _on_granted_photo(self, photo_path: str):
+        avatar = self._load_pixmap(photo_path)
+        if avatar is not None:
+            self._icon_widget.set_avatar(avatar)
+
     @pyqtSlot(str, str, str)
     def _on_denied(self, message: str, detail: str, source_badge: str):
+        self._idle_arrows.setVisible(False)
+        self._lbl_title.setMaximumWidth(508)
+
         self._card.set_accent(_C["red"])
         self._icon_widget.set_state("denied")
         self._state_badge.set_badge(source_badge or "DENEGADO", _C["red"])
@@ -795,6 +906,9 @@ class _MainWindow(QMainWindow):
 
     @pyqtSlot(str, str)
     def _on_error(self, message: str, detail: str):
+        self._idle_arrows.setVisible(False)
+        self._lbl_title.setMaximumWidth(508)
+
         self._card.set_accent(_C["amber"])
         self._icon_widget.set_state("error")
         self._state_badge.set_badge("SIN CONEXIÓN", _C["amber"])
@@ -873,6 +987,7 @@ class DisplayGUI:
         welcome_message: str = "",
         warning_message: str = "",
         source_badge: str = "",
+        photo_path: str = "",
     ):
         self._bridge.sig_granted.emit(
             str(name or ""),
@@ -880,7 +995,12 @@ class DisplayGUI:
             str(welcome_message or ""),
             str(warning_message or ""),
             str(source_badge or ""),
+            str(photo_path or ""),
         )
+
+    def update_granted_photo(self, photo_path: str):
+        if photo_path:
+            self._bridge.sig_granted_photo.emit(str(photo_path))
 
     def show_access_denied(self, message: str = "", detail: str = "", source_badge: str = ""):
         self._bridge.sig_denied.emit(str(message or ""), str(detail or ""), str(source_badge or ""))
