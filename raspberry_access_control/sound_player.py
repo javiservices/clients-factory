@@ -31,33 +31,33 @@ class SoundPlayer:
         self._ensure_hdmi_sink()
 
     def _ensure_hdmi_sink(self):
-        """Ajusta el volumen a un nivel seguro (~60%) para no sobrecargar la fuente de 5V."""
+        """Ajusta el volumen de salida al máximo limpio (0.0 dB) para máxima claridad."""
         def task():
             try:
-                # Ajustar volumen ALSA a 60%
-                subprocess.run(["amixer", "-c", "1", "sset", "PCM", "60%"], capture_output=True, timeout=2)
+                subprocess.run(["amixer", "-c", "1", "sset", "PCM", "100%", "unmute"], capture_output=True, timeout=2)
+                subprocess.run(["amixer", "-c", "0", "sset", "PCM", "100%", "unmute"], capture_output=True, timeout=2)
 
                 env = dict(os.environ, XDG_RUNTIME_DIR="/run/user/1000")
                 res = subprocess.run(["wpctl", "status"], capture_output=True, text=True, env=env, timeout=2)
                 for line in res.stdout.splitlines():
-                    if "HDMI" in line and ("Audio" in line or "vc4" in line):
-                        parts = line.strip().split(".")
+                    if "HDMI" in line and ("Audio" in line or "vc4" in line or "Audio Interno" in line):
+                        parts = line.strip().replace("*", "").strip().split(".")
                         if parts and parts[0].isdigit():
                             sink_id = parts[0]
                             subprocess.run(["wpctl", "set-default", sink_id], env=env, timeout=2)
-                            subprocess.run(["wpctl", "set-volume", sink_id, "0.60"], env=env, timeout=2)
+                            subprocess.run(["wpctl", "set-volume", sink_id, "1.00"], env=env, timeout=2)
                             subprocess.run(["wpctl", "set-mute", sink_id, "0"], env=env, timeout=2)
                             return
 
-                subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "0.60"], env=env, timeout=2)
+                subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "1.00"], env=env, timeout=2)
                 subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"], env=env, timeout=2)
             except Exception as e:
-                logger.debug(f"[AUDIO] Configurando volumen seguro: {e}")
+                logger.debug(f"[AUDIO] Configurando volumen: {e}")
 
         threading.Thread(target=task, daemon=True).start()
 
     def _ensure_sound_files(self):
-        """Regenera los archivos de audio con formas de onda armónicas suaves y bajo consumo."""
+        """Regenera los archivos de audio con mayor volumen y presencia acústica."""
         for path in (self.path_read, self.path_granted, self.path_warning, self.path_denied):
             if os.path.exists(path):
                 try:
@@ -65,43 +65,44 @@ class SoundPlayer:
                 except Exception:
                     pass
 
-        # 1. Bip de lectura: tick limpio y rápido (1245 Hz, 40 ms)
+        # 1. Bip de lectura: tick claro (1318 Hz, 50 ms)
         self._synthesize_safe_stereo_wav(self.path_read, [
-            (1244.51, 0.045, 0.30, 7.5, False, False),
+            (1318.51, 0.050, 0.72, 3.5, True, False),
         ])
 
-        # 2. Acceso Concedido normal: Arpegio moderno y cristalino (Sol5 -> Si5 -> Re6 -> Sol6)
+        # 2. Acceso Concedido normal: Arpegio potente y cristalino (Sol5 -> Si5 -> Re6 -> Sol6)
         self._synthesize_safe_stereo_wav(self.path_granted, [
-            (783.99,  0.075, 0.38, 3.2, True,  False),
-            (987.77,  0.075, 0.40, 3.2, True,  False),
-            (1174.66, 0.085, 0.42, 3.0, True,  False),
-            (1567.98, 0.290, 0.46, 3.8, True,  False),
+            (783.99,  0.085, 0.88, 1.5, True, False),
+            (987.77,  0.085, 0.90, 1.5, True, False),
+            (1174.66, 0.095, 0.92, 1.5, True, False),
+            (1567.98, 0.340, 0.95, 2.2, True, False),
         ])
 
-        # 3. Aviso pocos días (warning): Doble toque llamativo + caída simpática "oo-oh"
+        # 3. Aviso pocos días (warning): Doble toque fuerte + caída simpática "oo-oh"
         self._synthesize_safe_stereo_wav(self.path_warning, [
-            (987.77,  0.095, 0.42, 3.0, True,  False),
+            (987.77,  0.110, 0.92, 1.4, True, False),
             (0.0,     0.035, 0.00, 1.0, False, False),
-            (987.77,  0.095, 0.42, 3.0, True,  False),
+            (987.77,  0.110, 0.92, 1.4, True, False),
             (0.0,     0.045, 0.00, 1.0, False, False),
-            (1174.66, 0.130, 0.44, 2.5, True,  False),
-            (783.99,  0.260, 0.45, 3.2, True,  True),
+            (1174.66, 0.145, 0.94, 1.4, True, False),
+            (783.99,  0.300, 0.95, 1.8, True, True),
         ])
 
-        # 4. Acceso Denegado: Trombón cómico descendente "wah-wah-wah-waaaah" (siempre >= 415 Hz)
+        # 4. Acceso Denegado: Trombón cómico potente "wah-wah-wah-waaaah" (siempre >= 415 Hz)
         self._synthesize_safe_stereo_wav(self.path_denied, [
-            (587.33, 0.160, 0.44, 2.4, True,  False),
+            (587.33, 0.175, 0.92, 1.3, True, False),
             (0.0,    0.035, 0.00, 1.0, False, False),
-            (554.37, 0.160, 0.44, 2.4, True,  False),
+            (554.37, 0.175, 0.92, 1.3, True, False),
             (0.0,    0.035, 0.00, 1.0, False, False),
-            (523.25, 0.160, 0.44, 2.4, True,  False),
+            (523.25, 0.175, 0.92, 1.3, True, False),
             (0.0,    0.035, 0.00, 1.0, False, False),
-            (440.00, 0.440, 0.46, 2.2, True,  True),
+            (440.00, 0.480, 0.95, 1.4, True, True),
         ])
 
     def _synthesize_safe_stereo_wav(self, filepath, tone_specs, sample_rate=48000):
         try:
             all_frames = []
+            tanh_norm = math.tanh(1.45)
             for spec in tone_specs:
                 freq, duration, peak_amp, decay_rate = spec[0], spec[1], spec[2], spec[3]
                 rich_harmonics = spec[4] if len(spec) > 4 else False
@@ -110,10 +111,11 @@ class SoundPlayer:
                 phase = 0.0
                 for i in range(n_samples):
                     t = float(i) / sample_rate
-                    # Envolvente con rampa de ataque suave de 18 ms y cola de 12 ms (anti-pop)
-                    env = math.exp(-decay_rate * (t / duration)) if duration > 0 else 0.0
-                    if t < 0.018:
-                        env *= (t / 0.018)
+                    # Envolvente con sostenimiento firme (55%) y decaimiento suave (sin clics)
+                    rel = (t / duration) if duration > 0 else 1.0
+                    env = 1.0 if rel < 0.55 else math.exp(-decay_rate * ((rel - 0.55) / 0.45))
+                    if t < 0.014:
+                        env *= (t / 0.014)
                     elif duration - t < 0.012:
                         env *= max(0.0, (duration - t) / 0.012)
 
@@ -121,12 +123,13 @@ class SoundPlayer:
                         inst_freq = freq * (1.0 + 0.035 * math.sin(2.0 * math.pi * 6.5 * t)) if vibrato else freq
                         phase += 2.0 * math.pi * inst_freq / sample_rate
                         if rich_harmonics:
-                            # Fundamental + armónicos suaves normalizados (timbre tipo marimba/trombón)
-                            val = (
-                                0.78 * math.sin(phase)
-                                + 0.16 * math.sin(2.0 * phase)
-                                + 0.06 * math.sin(3.0 * phase)
+                            # Armónicos en medios/agudos + compresión suave para máxima sonoridad en altavoz pequeño
+                            raw = (
+                                0.68 * math.sin(phase)
+                                + 0.22 * math.sin(2.0 * phase)
+                                + 0.10 * math.sin(3.0 * phase)
                             )
+                            val = math.tanh(1.45 * raw) / tanh_norm
                         else:
                             val = math.sin(phase)
                     else:
