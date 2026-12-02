@@ -294,6 +294,30 @@ class AccessControl:
         except Exception as e:
             logging.error(f"Error guardando registro offline: {e}")
 
+    @staticmethod
+    def _has_internet(timeout: float = 0.8) -> bool:
+        """Comprueba si hay salida a Internet; si la hay, nunca se debe activar el modo offline."""
+        for host in ("1.1.1.1", "8.8.8.8"):
+            try:
+                with socket.create_connection((host, 53), timeout=timeout):
+                    return True
+            except OSError:
+                continue
+        return False
+
+    def _handle_network_failure(self, card_id: str, title: str, offline_detail: str):
+        """Solo usa caché offline si realmente no hay conexión a Internet."""
+        if self._has_internet():
+            logging.error(f"Hay acceso a Internet pero el servidor no responde ({title}); modo offline deshabilitado.")
+            self.sound.play_access_denied()
+            self.display.show_server_error(title, "Servidor inaccesible (Internet activo)")
+            return
+
+        logging.warning("Sin acceso a Internet detectado. Activando Modo Offline...")
+        if not self.check_offline_fallback(card_id):
+            self.sound.play_access_denied()
+            self.display.show_server_error(title, offline_detail)
+
     # ------------------------------------------------------------------
     # Validación Online contra API Symfony
     # ------------------------------------------------------------------
@@ -309,19 +333,17 @@ class AccessControl:
             logging.info(f"Respuesta HTTP {response.status_code}: {response.text[:220]}")
 
             if response.status_code >= 500:
-                logging.error(f"Error servidor HTTP {response.status_code}, probando offline...")
-                if not self.check_offline_fallback(card_id):
-                    self.sound.play_access_denied()
-                    self.display.show_server_error(f"Error {response.status_code}", "Fallo temporal del servidor")
+                logging.error(f"Error servidor HTTP {response.status_code} (con conexión): modo offline deshabilitado.")
+                self.sound.play_access_denied()
+                self.display.show_server_error(f"Error {response.status_code}", "Fallo temporal del servidor")
                 return
 
             try:
                 data = response.json()
             except ValueError:
-                logging.error(f"Respuesta no JSON del servidor: {response.status_code}")
-                if not self.check_offline_fallback(card_id):
-                    self.sound.play_access_denied()
-                    self.display.show_server_error(f"Error {response.status_code}", "Respuesta no válida del servidor")
+                logging.error(f"Respuesta no JSON del servidor HTTP {response.status_code}: modo offline deshabilitado.")
+                self.sound.play_access_denied()
+                self.display.show_server_error(f"Error {response.status_code}", "Respuesta no válida del servidor")
                 return
 
             if data.get("success"):
@@ -382,20 +404,14 @@ class AccessControl:
                 self.display.show_access_denied(message, detail)
 
         except requests.exceptions.ConnectionError:
-            logging.error("ConnectionError: Sin conexión con el servidor. Activando Modo Offline...")
-            if not self.check_offline_fallback(card_id):
-                self.sound.play_access_denied()
-                self.display.show_server_error("Sin conexión", "Servidor inaccesible / Tarjeta no en caché")
+            logging.error("ConnectionError al contactar con el servidor.")
+            self._handle_network_failure(card_id, "Sin conexión", "Sin Internet / Tarjeta no en caché")
         except requests.exceptions.Timeout:
-            logging.error("Timeout: Servidor no respondió a tiempo. Activando Modo Offline...")
-            if not self.check_offline_fallback(card_id):
-                self.sound.play_access_denied()
-                self.display.show_server_error("Tiempo agotado", "El servidor no respondió / No en caché")
+            logging.error("Timeout al contactar con el servidor.")
+            self._handle_network_failure(card_id, "Tiempo agotado", "Sin Internet / No en caché")
         except Exception as e:
             logging.error(f"Excepción inesperada en check_card: {e}", exc_info=True)
-            if not self.check_offline_fallback(card_id):
-                self.sound.play_access_denied()
-                self.display.show_server_error("Error inesperado", str(e)[:40])
+            self._handle_network_failure(card_id, "Error inesperado", str(e)[:40])
 
     # ------------------------------------------------------------------
     # Hilos en segundo plano
@@ -478,12 +494,7 @@ class AccessControl:
         """Verifica periódicamente conectividad a Internet, API, lector RFID y tamaño de caché."""
         time.sleep(1.0)
         while self.running:
-            net_ok = False
-            try:
-                with socket.create_connection(("1.1.1.1", 53), timeout=1.5):
-                    net_ok = True
-            except OSError:
-                pass
+            net_ok = self._has_internet(timeout=1.5)
 
             api_ok = False
             try:

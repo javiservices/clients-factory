@@ -3,6 +3,7 @@ namespace App\Controller\Api;
 
 use App\Entity\AccessLog;
 use App\Entity\Client;
+use App\Entity\Subscription;
 use App\Repository\AccessLogRepository;
 use App\Repository\ClientRepository;
 use App\Repository\ProcessedLogRepository;
@@ -199,6 +200,7 @@ class ApiCardController extends AbstractController
 
         // ─── Validación de Límite Diario de Accesos ───
         $dailyLimit = $client->getDailyAccessLimit();
+        $todayAccessCount = 0;
         if ($dailyLimit > 0) {
             $todayAccessCount = $accessLogRepo->countTodaySuccessByClient($client);
             if ($todayAccessCount >= $dailyLimit) {
@@ -757,7 +759,7 @@ class ApiCardController extends AbstractController
      *
      * @return array{warning: bool, warning_message: ?string, days_remaining: ?int}
      */
-    private function buildExpirationWarning(\App\Entity\ClientSubscription $subscription, bool $short = false): array
+    private function buildExpirationWarning(Subscription $subscription, bool $short = false): array
     {
         if ($subscription->getSubscriptionType()->isDailyPass()) {
             $remPasses = $subscription->getRemainingPasses();
