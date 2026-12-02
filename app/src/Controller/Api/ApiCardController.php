@@ -220,38 +220,8 @@ class ApiCardController extends AbstractController
 
         $this->logAccess($client, 'success');
 
-        $warning = false;
-        $warningMessage = null;
-        $daysRemaining = null;
-
-        if ($activeSubscription->getSubscriptionType()->isDailyPass()) {
-            $remPasses = $activeSubscription->getRemainingPasses();
-            if ($remPasses <= 2) {
-                $warning = true;
-                $warningMessage = ($remPasses === 1)
-                    ? 'AVISO: ¡Te queda solo 1 pase disponible!'
-                    : sprintf('AVISO: Te quedan %d pases disponibles', $remPasses);
-            }
-        } else {
-            $endDate = $activeSubscription->getEndDate();
-            if ($endDate) {
-                $today = new \DateTime('today');
-                $endDay = (clone $endDate)->setTime(0, 0, 0);
-                $diff = (int) $today->diff($endDay)->format('%r%a');
-                $daysRemaining = max(0, $diff);
-
-                if ($diff <= 3 && $diff >= 0) {
-                    $warning = true;
-                    if ($diff === 0) {
-                        $warningMessage = 'AVISO: Tu cuota vence HOY. Recuerda renovarla.';
-                    } elseif ($diff === 1) {
-                        $warningMessage = 'AVISO: Tu cuota vence MAÑANA. Recuerda renovarla.';
-                    } else {
-                        $warningMessage = sprintf('AVISO: Tu cuota vence en %d días. Recuerda renovarla.', $diff);
-                    }
-                }
-            }
-        }
+        ['warning' => $warning, 'warning_message' => $warningMessage, 'days_remaining' => $daysRemaining] =
+            $this->buildExpirationWarning($activeSubscription);
 
         $welcomeCustom = $client->getWelcomeMessage();
         if ($welcomeCustom && trim($welcomeCustom) !== '') {
@@ -342,16 +312,8 @@ class ApiCardController extends AbstractController
         $daysRemaining = null;
         $warningMessage = null;
         if ($activeSub) {
-            $endDate = $activeSub->getEndDate();
-            if ($endDate) {
-                $today = new \DateTime('today');
-                $endDay = (clone $endDate)->setTime(0, 0, 0);
-                $diff = (int) $today->diff($endDay)->format('%r%a');
-                $daysRemaining = max(0, $diff);
-                if ($diff <= 3 && $diff >= 0) {
-                    $warningMessage = ($diff === 0) ? 'Tu cuota vence HOY' : "Tu cuota vence en $diff días";
-                }
-            }
+            ['warning_message' => $warningMessage, 'days_remaining' => $daysRemaining] =
+                $this->buildExpirationWarning($activeSub, short: true);
         }
 
         return $this->json([
@@ -526,6 +488,8 @@ class ApiCardController extends AbstractController
 
         $welcomeCustom = $client->getWelcomeMessage();
         $photoUrl = $client->getPhoto() ? '/uploads/clients/' . $client->getPhoto() : null;
+        ['warning' => $warning, 'warning_message' => $warningMessage] =
+            $this->buildExpirationWarning($activeSubscription);
 
         // Registrar señal en caché para que Raspberry Pi / ESP32 accione el relé
         $item = $this->cache->getItem('remote_door_unlock_signal');
@@ -534,6 +498,8 @@ class ApiCardController extends AbstractController
             'client_name'     => trim($client->getName() . ' ' . $client->getSurname()),
             'photo_url'       => $photoUrl,
             'welcome_message' => $welcomeCustom ? trim($welcomeCustom) : null,
+            'warning'         => $warning,
+            'warning_message' => $warningMessage,
             'timestamp'       => time(),
             'source'          => $data['source'] ?? 'santadoor_remote',
             'distance_m'      => round($distanceMeters, 1),
@@ -784,6 +750,60 @@ class ApiCardController extends AbstractController
             return null;
         }
         return $rawCardId;
+    }
+
+    /**
+     * Calcula si la suscripción activa está próxima a vencer (<= 4 días o <= 2 pases).
+     *
+     * @return array{warning: bool, warning_message: ?string, days_remaining: ?int}
+     */
+    private function buildExpirationWarning(\App\Entity\ClientSubscription $subscription, bool $short = false): array
+    {
+        if ($subscription->getSubscriptionType()->isDailyPass()) {
+            $remPasses = $subscription->getRemainingPasses();
+            if ($remPasses !== null && $remPasses <= 2) {
+                return [
+                    'warning' => true,
+                    'warning_message' => ($remPasses === 1)
+                        ? ($short ? '¡Te queda 1 pase!' : 'AVISO: ¡Te queda solo 1 pase disponible!')
+                        : ($short ? "Te quedan $remPasses pases" : sprintf('AVISO: Te quedan %d pases disponibles', $remPasses)),
+                    'days_remaining' => null,
+                ];
+            }
+
+            return ['warning' => false, 'warning_message' => null, 'days_remaining' => null];
+        }
+
+        $endDate = $subscription->getEndDate();
+        if (!$endDate) {
+            return ['warning' => false, 'warning_message' => null, 'days_remaining' => null];
+        }
+
+        $today = new \DateTime('today');
+        $endDay = (clone $endDate)->setTime(0, 0, 0);
+        $diff = (int) $today->diff($endDay)->format('%r%a');
+        $daysRemaining = max(0, $diff);
+
+        $warning = false;
+        $warningMessage = null;
+        if ($diff <= 4 && $diff >= 0) {
+            $warning = true;
+            if ($diff === 0) {
+                $warningMessage = $short ? 'Tu cuota vence HOY' : 'AVISO: Tu cuota vence HOY. Recuerda renovarla.';
+            } elseif ($diff === 1) {
+                $warningMessage = $short ? 'Tu cuota vence MAÑANA' : 'AVISO: Tu cuota vence MAÑANA. Recuerda renovarla.';
+            } else {
+                $warningMessage = $short
+                    ? "Tu cuota vence en $diff días"
+                    : sprintf('AVISO: Tu cuota vence en %d días. Recuerda renovarla.', $diff);
+            }
+        }
+
+        return [
+            'warning' => $warning,
+            'warning_message' => $warningMessage,
+            'days_remaining' => $daysRemaining,
+        ];
     }
 
     private function logAccess(Client $client, string $status): void

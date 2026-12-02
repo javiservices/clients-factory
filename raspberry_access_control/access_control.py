@@ -212,6 +212,7 @@ class AccessControl:
         end_date_str = matched_card.get("end_date")
         photo_path = self._get_cached_photo_path(matched_card.get("photo_url", ""))
 
+        warning_msg = ""
         if is_daily:
             if rem_passes <= 0:
                 logging.warning(f"❌ OFFLINE: {client_name} sin pases disponibles.")
@@ -222,11 +223,18 @@ class AccessControl:
                     source_badge="MODO OFFLINE",
                 )
                 return True
+            if rem_passes <= 2:
+                warning_msg = (
+                    "AVISO: ¡Te queda solo 1 pase disponible!"
+                    if rem_passes == 1
+                    else f"AVISO: Te quedan {rem_passes} pases disponibles"
+                )
             detail = f"Bono por sesiones · {rem_passes} pases en caché"
         elif end_date_str:
             try:
                 exp_date = datetime.strptime(end_date_str, "%Y-%m-%d").date()
-                if exp_date < date.today():
+                diff_days = (exp_date - date.today()).days
+                if diff_days < 0:
                     logging.warning(f"❌ OFFLINE: Cuota vencida para {client_name} ({end_date_str})")
                     self.sound.play_access_denied()
                     self.display.show_access_denied(
@@ -235,6 +243,13 @@ class AccessControl:
                         source_badge="MODO OFFLINE",
                     )
                     return True
+                if diff_days <= 4:
+                    if diff_days == 0:
+                        warning_msg = "AVISO: Tu cuota vence HOY. Recuerda renovarla."
+                    elif diff_days == 1:
+                        warning_msg = "AVISO: Tu cuota vence MAÑANA. Recuerda renovarla."
+                    else:
+                        warning_msg = f"AVISO: Tu cuota vence en {diff_days} días. Recuerda renovarla."
                 detail = f"Cuota activa · Válida hasta {exp_date.strftime('%d/%m/%Y')}"
             except ValueError:
                 detail = "Cuota activa · Validación local"
@@ -242,12 +257,16 @@ class AccessControl:
             detail = "Acceso Ilimitado · Validación local"
 
         logging.info(f"✅ ACCESO AUTORIZADO (MODO OFFLINE): {client_name} [{clean_card_id}]")
-        self.sound.play_access_granted()
+        if warning_msg:
+            self.sound.play_access_warning()
+        else:
+            self.sound.play_access_granted()
         self.lock.unlock(duration=1.5)
         self.display.show_access_granted(
             client_name,
             detail=detail,
             welcome_message="Validación local de emergencia",
+            warning_message=warning_msg,
             source_badge="MODO OFFLINE",
             photo_path=photo_path,
         )
@@ -332,9 +351,11 @@ class AccessControl:
 
                 if warning_msg:
                     logging.warning(f"⚠️ AVISO PREVENTIVO ({full_name}): {warning_msg}")
+                    self.sound.play_access_warning()
+                else:
+                    self.sound.play_access_granted()
 
                 logging.info(f"✅ ACCESO AUTORIZADO: {full_name} ({detail})")
-                self.sound.play_access_granted()
                 self.lock.unlock(duration=1.5)
                 self.display.show_access_granted(
                     full_name,
@@ -429,16 +450,21 @@ class AccessControl:
                         data = res["data"]
                         client_name = (data.get("client_name") or "Socio App Móvil").strip()
                         welcome_custom = (data.get("welcome_message") or "").strip() or "Acceso autorizado con SantaDoor"
+                        warning_msg = (data.get("warning_message") or "").strip() if data.get("warning") else ""
                         photo_url = data.get("photo_url") or ""
                         cached_photo = self._get_cached_photo_path(photo_url)
 
                         logging.info(f"📱 Apertura remota SantaDoor para {client_name}")
-                        self.sound.play_access_granted()
+                        if warning_msg:
+                            self.sound.play_access_warning()
+                        else:
+                            self.sound.play_access_granted()
                         self.lock.unlock(duration=2.0)
                         self.display.show_access_granted(
                             client_name,
                             detail="Apertura remota desde app móvil",
                             welcome_message=welcome_custom,
+                            warning_message=warning_msg,
                             source_badge="SANTADOOR",
                             photo_path=cached_photo,
                         )
