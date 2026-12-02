@@ -31,11 +31,11 @@ class SoundPlayer:
         self._ensure_hdmi_sink()
 
     def _ensure_hdmi_sink(self):
-        """Ajusta el volumen de salida al máximo limpio (0.0 dB) para máxima claridad."""
+        """Ajusta el volumen de salida al 85% para máxima claridad sin sobrecargar la fuente 5V."""
         def task():
             try:
-                subprocess.run(["amixer", "-c", "1", "sset", "PCM", "100%", "unmute"], capture_output=True, timeout=2)
-                subprocess.run(["amixer", "-c", "0", "sset", "PCM", "100%", "unmute"], capture_output=True, timeout=2)
+                subprocess.run(["amixer", "-c", "1", "sset", "PCM", "85%", "unmute"], capture_output=True, timeout=2)
+                subprocess.run(["amixer", "-c", "0", "sset", "PCM", "85%", "unmute"], capture_output=True, timeout=2)
 
                 env = dict(os.environ, XDG_RUNTIME_DIR="/run/user/1000")
                 res = subprocess.run(["wpctl", "status"], capture_output=True, text=True, env=env, timeout=2)
@@ -45,11 +45,11 @@ class SoundPlayer:
                         if parts and parts[0].isdigit():
                             sink_id = parts[0]
                             subprocess.run(["wpctl", "set-default", sink_id], env=env, timeout=2)
-                            subprocess.run(["wpctl", "set-volume", sink_id, "1.00"], env=env, timeout=2)
+                            subprocess.run(["wpctl", "set-volume", sink_id, "0.85"], env=env, timeout=2)
                             subprocess.run(["wpctl", "set-mute", sink_id, "0"], env=env, timeout=2)
                             return
 
-                subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "1.00"], env=env, timeout=2)
+                subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "0.85"], env=env, timeout=2)
                 subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"], env=env, timeout=2)
             except Exception as e:
                 logger.debug(f"[AUDIO] Configurando volumen: {e}")
@@ -57,7 +57,7 @@ class SoundPlayer:
         threading.Thread(target=task, daemon=True).start()
 
     def _ensure_sound_files(self):
-        """Regenera los archivos de audio con mayor volumen y presencia acústica."""
+        """Regenera sonidos claros e inequívocos (OK, Warning y Error) con consumo seguro."""
         for path in (self.path_read, self.path_granted, self.path_warning, self.path_denied):
             if os.path.exists(path):
                 try:
@@ -65,71 +65,72 @@ class SoundPlayer:
                 except Exception:
                     pass
 
-        # 1. Bip de lectura: tick claro (1318 Hz, 50 ms)
+        # 1. Lectura de tarjeta: micro-tick limpio
         self._synthesize_safe_stereo_wav(self.path_read, [
-            (1318.51, 0.050, 0.72, 3.5, True, False),
+            (1396.91, 0.040, 0.55, 4.0, "chime"),
         ])
 
-        # 2. Acceso Concedido normal: Arpegio potente y cristalino (Sol5 -> Si5 -> Re6 -> Sol6)
+        # 2. OK (Acceso Concedido): Campanilla cristalina ascendente estilo Apple Pay (Do6 -> Sol6)
         self._synthesize_safe_stereo_wav(self.path_granted, [
-            (783.99,  0.085, 0.88, 1.5, True, False),
-            (987.77,  0.085, 0.90, 1.5, True, False),
-            (1174.66, 0.095, 0.92, 1.5, True, False),
-            (1567.98, 0.340, 0.95, 2.2, True, False),
+            (1046.50, 0.080, 0.76, 3.0, "chime"),
+            (0.0,     0.022, 0.00, 1.0, "sine"),
+            (1567.98, 0.310, 0.80, 4.2, "chime"),
         ])
 
-        # 3. Aviso pocos días (warning): Doble toque fuerte + caída simpática "oo-oh"
+        # 3. WARNING (Pocos días / pases): Alerta bitono doble de precaución ("PI-PU ... PI-PU")
         self._synthesize_safe_stereo_wav(self.path_warning, [
-            (987.77,  0.110, 0.92, 1.4, True, False),
-            (0.0,     0.035, 0.00, 1.0, False, False),
-            (987.77,  0.110, 0.92, 1.4, True, False),
-            (0.0,     0.045, 0.00, 1.0, False, False),
-            (1174.66, 0.145, 0.94, 1.4, True, False),
-            (783.99,  0.300, 0.95, 1.8, True, True),
+            (880.00,  0.095, 0.80, 1.4, "alert"),
+            (659.25,  0.115, 0.78, 1.6, "alert"),
+            (0.0,     0.085, 0.00, 1.0, "sine"),
+            (880.00,  0.095, 0.80, 1.4, "alert"),
+            (659.25,  0.155, 0.78, 2.0, "alert"),
         ])
 
-        # 4. Acceso Denegado: Trombón cómico potente "wah-wah-wah-waaaah" (siempre >= 415 Hz)
+        # 4. ERROR (Acceso Denegado): Doble buzzer rotundo de torno bloqueado ("BZZT — BZZZZT")
         self._synthesize_safe_stereo_wav(self.path_denied, [
-            (587.33, 0.175, 0.92, 1.3, True, False),
-            (0.0,    0.035, 0.00, 1.0, False, False),
-            (554.37, 0.175, 0.92, 1.3, True, False),
-            (0.0,    0.035, 0.00, 1.0, False, False),
-            (523.25, 0.175, 0.92, 1.3, True, False),
-            (0.0,    0.035, 0.00, 1.0, False, False),
-            (440.00, 0.480, 0.95, 1.4, True, True),
+            (392.00,  0.165, 0.84, 1.2, "buzzer"),
+            (0.0,     0.065, 0.00, 1.0, "sine"),
+            (349.23,  0.300, 0.84, 1.6, "buzzer"),
         ])
 
     def _synthesize_safe_stereo_wav(self, filepath, tone_specs, sample_rate=48000):
         try:
             all_frames = []
-            tanh_norm = math.tanh(1.45)
-            for spec in tone_specs:
-                freq, duration, peak_amp, decay_rate = spec[0], spec[1], spec[2], spec[3]
-                rich_harmonics = spec[4] if len(spec) > 4 else False
-                vibrato = spec[5] if len(spec) > 5 else False
+            tanh_buzz = math.tanh(1.60)
+            tanh_alert = math.tanh(1.30)
+            for freq, duration, peak_amp, decay_rate, timbre in tone_specs:
                 n_samples = int(sample_rate * duration)
                 phase = 0.0
                 for i in range(n_samples):
                     t = float(i) / sample_rate
-                    # Envolvente con sostenimiento firme (55%) y decaimiento suave (sin clics)
                     rel = (t / duration) if duration > 0 else 1.0
-                    env = 1.0 if rel < 0.55 else math.exp(-decay_rate * ((rel - 0.55) / 0.45))
+
+                    if timbre == "chime":
+                        # Ataque rápido tipo campana y decaimiento natural limpio
+                        env = math.exp(-decay_rate * rel)
+                    else:
+                        # Sostenimiento firme (60%) para alertas/buzzers claros
+                        env = 1.0 if rel < 0.60 else math.exp(-decay_rate * ((rel - 0.60) / 0.40))
+
                     if t < 0.014:
                         env *= (t / 0.014)
                     elif duration - t < 0.012:
                         env *= max(0.0, (duration - t) / 0.012)
 
                     if freq > 0:
-                        inst_freq = freq * (1.0 + 0.035 * math.sin(2.0 * math.pi * 6.5 * t)) if vibrato else freq
-                        phase += 2.0 * math.pi * inst_freq / sample_rate
-                        if rich_harmonics:
-                            # Armónicos en medios/agudos + compresión suave para máxima sonoridad en altavoz pequeño
-                            raw = (
-                                0.68 * math.sin(phase)
-                                + 0.22 * math.sin(2.0 * phase)
-                                + 0.10 * math.sin(3.0 * phase)
+                        phase += 2.0 * math.pi * freq / sample_rate
+                        if timbre == "chime":
+                            val = (
+                                0.78 * math.sin(phase)
+                                + 0.16 * math.sin(2.0 * phase)
+                                + 0.06 * math.sin(3.0 * phase)
                             )
-                            val = math.tanh(1.45 * raw) / tanh_norm
+                        elif timbre == "alert":
+                            raw = 0.72 * math.sin(phase) + 0.22 * math.sin(2.0 * phase) + 0.06 * math.sin(3.0 * phase)
+                            val = math.tanh(1.30 * raw) / tanh_alert
+                        elif timbre == "buzzer":
+                            raw = 0.58 * math.sin(phase) + 0.28 * math.sin(2.0 * phase) + 0.14 * math.sin(3.0 * phase)
+                            val = math.tanh(1.60 * raw) / tanh_buzz
                         else:
                             val = math.sin(phase)
                     else:
