@@ -31,11 +31,11 @@ class SoundPlayer:
         self._ensure_hdmi_sink()
 
     def _ensure_hdmi_sink(self):
-        """Ajusta el volumen de salida al 85% para máxima claridad sin sobrecargar la fuente 5V."""
+        """Ajusta el volumen de salida al 80% para buena potencia sin provocar caídas de tensión."""
         def task():
             try:
-                subprocess.run(["amixer", "-c", "1", "sset", "PCM", "85%", "unmute"], capture_output=True, timeout=2)
-                subprocess.run(["amixer", "-c", "0", "sset", "PCM", "85%", "unmute"], capture_output=True, timeout=2)
+                subprocess.run(["amixer", "-c", "1", "sset", "PCM", "80%", "unmute"], capture_output=True, timeout=2)
+                subprocess.run(["amixer", "-c", "0", "sset", "PCM", "80%", "unmute"], capture_output=True, timeout=2)
 
                 env = dict(os.environ, XDG_RUNTIME_DIR="/run/user/1000")
                 res = subprocess.run(["wpctl", "status"], capture_output=True, text=True, env=env, timeout=2)
@@ -45,11 +45,11 @@ class SoundPlayer:
                         if parts and parts[0].isdigit():
                             sink_id = parts[0]
                             subprocess.run(["wpctl", "set-default", sink_id], env=env, timeout=2)
-                            subprocess.run(["wpctl", "set-volume", sink_id, "0.85"], env=env, timeout=2)
+                            subprocess.run(["wpctl", "set-volume", sink_id, "0.80"], env=env, timeout=2)
                             subprocess.run(["wpctl", "set-mute", sink_id, "0"], env=env, timeout=2)
                             return
 
-                subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "0.85"], env=env, timeout=2)
+                subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "0.80"], env=env, timeout=2)
                 subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"], env=env, timeout=2)
             except Exception as e:
                 logger.debug(f"[AUDIO] Configurando volumen: {e}")
@@ -57,7 +57,7 @@ class SoundPlayer:
         threading.Thread(target=task, daemon=True).start()
 
     def _ensure_sound_files(self):
-        """Regenera sonidos claros e inequívocos (OK, Warning y Error) con consumo seguro."""
+        """Regenera sonidos claros (OK, Warning y Error) con formas de onda ligeras anti-brownout."""
         for path in (self.path_read, self.path_granted, self.path_warning, self.path_denied):
             if os.path.exists(path):
                 try:
@@ -67,96 +67,62 @@ class SoundPlayer:
 
         # 1. Lectura de tarjeta: micro-tick limpio
         self._synthesize_safe_stereo_wav(self.path_read, [
-            (1396.91, 0.040, 0.55, 4.0, "chime"),
+            (1396.91, 0.040, 0.52, 4.0, "chime"),
         ])
 
-        # 2. OK (Acceso Concedido): Campanilla cristalina ascendente estilo Apple Pay (Do6 -> Sol6)
+        # 2. OK (Acceso Concedido): Campanilla cristalina ascendente (Do6 -> Sol6)
         self._synthesize_safe_stereo_wav(self.path_granted, [
-            (1046.50, 0.080, 0.76, 3.0, "chime"),
+            (1046.50, 0.080, 0.74, 3.0, "chime"),
             (0.0,     0.022, 0.00, 1.0, "sine"),
-            (1567.98, 0.310, 0.80, 4.2, "chime"),
+            (1567.98, 0.300, 0.78, 4.2, "chime"),
         ])
 
         # 3. WARNING (Pocos días / pases): Alerta bitono doble de precaución ("PI-PU ... PI-PU")
         self._synthesize_safe_stereo_wav(self.path_warning, [
-            (880.00,  0.095, 0.80, 1.4, "alert"),
-            (659.25,  0.115, 0.78, 1.6, "alert"),
-            (0.0,     0.085, 0.00, 1.0, "sine"),
-            (880.00,  0.095, 0.80, 1.4, "alert"),
-            (659.25,  0.155, 0.78, 2.0, "alert"),
+            (880.00,  0.090, 0.74, 2.2, "alert"),
+            (659.25,  0.110, 0.72, 2.5, "alert"),
+            (0.0,     0.080, 0.00, 1.0, "sine"),
+            (880.00,  0.090, 0.74, 2.2, "alert"),
+            (659.25,  0.145, 0.72, 3.0, "alert"),
         ])
 
-        # 4. ERROR (Acceso Denegado): Triple klaxon/buzzer disonante estilo alarma de error rotunda (>= 330 Hz)
+        # 4. ERROR (Acceso Denegado): Triple pulso descendente disonante (>= 523 Hz, decaimiento rápido anti-brownout)
         self._synthesize_safe_stereo_wav(self.path_denied, [
-            ((415.30, 587.33), 0.145, 0.86, 0.8, "klaxon"),
-            (0.0,              0.045, 0.00, 1.0, "sine"),
-            ((415.30, 587.33), 0.145, 0.86, 0.8, "klaxon"),
-            (0.0,              0.045, 0.00, 1.0, "sine"),
-            ((369.99, 523.25), 0.450, 0.88, 1.0, "klaxon_drop"),
+            (739.99,  0.095, 0.70, 2.6, "error_chime"),
+            (0.0,     0.055, 0.00, 1.0, "sine"),
+            (622.25,  0.095, 0.70, 2.6, "error_chime"),
+            (0.0,     0.055, 0.00, 1.0, "sine"),
+            (523.25,  0.220, 0.72, 3.2, "error_chime"),
         ])
 
     def _synthesize_safe_stereo_wav(self, filepath, tone_specs, sample_rate=48000):
         try:
             all_frames = []
-            tanh_buzz = math.tanh(1.60)
-            tanh_alert = math.tanh(1.30)
-            tanh_klaxon = math.tanh(2.15)
-            for freq_spec, duration, peak_amp, decay_rate, timbre in tone_specs:
+            for freq, duration, peak_amp, decay_rate, timbre in tone_specs:
                 n_samples = int(sample_rate * duration)
-                freqs = freq_spec if isinstance(freq_spec, (tuple, list)) else (freq_spec,)
-                phases = [0.0] * len(freqs)
+                phase = 0.0
                 for i in range(n_samples):
                     t = float(i) / sample_rate
                     rel = (t / duration) if duration > 0 else 1.0
 
-                    if timbre == "chime":
-                        # Ataque rápido tipo campana y decaimiento natural limpio
-                        env = math.exp(-decay_rate * rel)
-                    elif timbre in ("klaxon", "klaxon_drop"):
-                        # Pegada constante al 80% de la nota para que el klaxon golpee fuerte
-                        env = 1.0 if rel < 0.80 else math.exp(-decay_rate * ((rel - 0.80) / 0.20))
-                    else:
-                        # Sostenimiento firme (60%) para alertas/buzzers claros
-                        env = 1.0 if rel < 0.60 else math.exp(-decay_rate * ((rel - 0.60) / 0.40))
+                    # Decaimiento exponencial suave en todos los sonidos para minimizar consumo pico RMS
+                    env = math.exp(-decay_rate * rel)
+                    if t < 0.016:
+                        env *= (t / 0.016)
+                    elif duration - t < 0.014:
+                        env *= max(0.0, (duration - t) / 0.014)
 
-                    if t < 0.012:
-                        env *= (t / 0.012)
-                    elif duration - t < 0.012:
-                        env *= max(0.0, (duration - t) / 0.012)
-
-                    if freqs[0] > 0:
-                        pitch_mul = (1.0 - 0.11 * rel) if timbre == "klaxon_drop" else 1.0
-                        if timbre in ("klaxon", "klaxon_drop"):
-                            # Acorde disonante con armónicos estilo bocina/klaxon saturada suavemente
-                            mix = 0.0
-                            for idx, f0 in enumerate(freqs):
-                                phases[idx] += 2.0 * math.pi * (f0 * pitch_mul) / sample_rate
-                                ph = phases[idx]
-                                voice = (
-                                    0.56 * math.sin(ph)
-                                    + 0.26 * math.sin(2.0 * ph)
-                                    + 0.12 * math.sin(3.0 * ph)
-                                    + 0.06 * math.sin(4.0 * ph)
-                                )
-                                mix += voice / len(freqs)
-                            val = math.tanh(2.15 * mix) / tanh_klaxon
+                    if freq > 0:
+                        phase += 2.0 * math.pi * freq / sample_rate
+                        if timbre == "chime":
+                            val = 0.78 * math.sin(phase) + 0.16 * math.sin(2.0 * phase) + 0.06 * math.sin(3.0 * phase)
+                        elif timbre == "error_chime":
+                            # Armónico impar suave para carácter áspero de error sin compresión ni subgraves
+                            val = 0.72 * math.sin(phase) + 0.20 * math.sin(2.0 * phase) + 0.08 * math.sin(3.0 * phase)
+                        elif timbre == "alert":
+                            val = 0.76 * math.sin(phase) + 0.24 * math.sin(2.0 * phase)
                         else:
-                            phases[0] += 2.0 * math.pi * freqs[0] / sample_rate
-                            ph = phases[0]
-                            if timbre == "chime":
-                                val = (
-                                    0.78 * math.sin(ph)
-                                    + 0.16 * math.sin(2.0 * ph)
-                                    + 0.06 * math.sin(3.0 * ph)
-                                )
-                            elif timbre == "alert":
-                                raw = 0.72 * math.sin(ph) + 0.22 * math.sin(2.0 * ph) + 0.06 * math.sin(3.0 * ph)
-                                val = math.tanh(1.30 * raw) / tanh_alert
-                            elif timbre == "buzzer":
-                                raw = 0.58 * math.sin(ph) + 0.28 * math.sin(2.0 * ph) + 0.14 * math.sin(3.0 * ph)
-                                val = math.tanh(1.60 * raw) / tanh_buzz
-                            else:
-                                val = math.sin(ph)
+                            val = math.sin(phase)
                     else:
                         val = 0.0
 

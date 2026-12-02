@@ -786,9 +786,9 @@ class _FullScreenAlertOverlay(QWidget):
         p.save()
         p.setClipRect(QRectF(0, y, 800, h))
         if is_denied:
-            flash = math.sin(t * 16.0) > 0
-            stripe_bg = QColor("#450A0A") if flash else QColor("#1A0408")
-            stripe_fg = QColor("#FFFFFF") if flash else QColor("#EF4444")
+            flash = math.sin(t * 14.0) > 0
+            stripe_bg = QColor("#3B0712") if flash else QColor("#180408")
+            stripe_fg = QColor("#FB7185") if flash else QColor("#DC2626")
         else:
             stripe_bg = QColor("#1A1304")
             stripe_fg = QColor("#F59E0B")
@@ -1140,12 +1140,6 @@ class _FullScreenAlertOverlay(QWidget):
         p.drawText(foot_rect, Qt.AlignCenter, self._footer)
 
         p.restore()
-
-        # Flash blanco inicial de impacto (0..90 ms) al saltar el ERROR
-        if is_denied and t < 0.09:
-            flash_a = int(170 * (1.0 - t / 0.09))
-            p.fillRect(self.rect(), QColor(255, 255, 255, flash_a))
-
         p.end()
 
 
