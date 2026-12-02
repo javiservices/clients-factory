@@ -86,11 +86,13 @@ class SoundPlayer:
             (659.25,  0.155, 0.78, 2.0, "alert"),
         ])
 
-        # 4. ERROR (Acceso Denegado): Doble buzzer rotundo de torno bloqueado ("BZZT — BZZZZT")
+        # 4. ERROR (Acceso Denegado): Triple klaxon/buzzer disonante estilo alarma de error rotunda (>= 330 Hz)
         self._synthesize_safe_stereo_wav(self.path_denied, [
-            (392.00,  0.165, 0.84, 1.2, "buzzer"),
-            (0.0,     0.065, 0.00, 1.0, "sine"),
-            (349.23,  0.300, 0.84, 1.6, "buzzer"),
+            ((415.30, 587.33), 0.145, 0.86, 0.8, "klaxon"),
+            (0.0,              0.045, 0.00, 1.0, "sine"),
+            ((415.30, 587.33), 0.145, 0.86, 0.8, "klaxon"),
+            (0.0,              0.045, 0.00, 1.0, "sine"),
+            ((369.99, 523.25), 0.450, 0.88, 1.0, "klaxon_drop"),
         ])
 
     def _synthesize_safe_stereo_wav(self, filepath, tone_specs, sample_rate=48000):
@@ -98,9 +100,11 @@ class SoundPlayer:
             all_frames = []
             tanh_buzz = math.tanh(1.60)
             tanh_alert = math.tanh(1.30)
-            for freq, duration, peak_amp, decay_rate, timbre in tone_specs:
+            tanh_klaxon = math.tanh(2.15)
+            for freq_spec, duration, peak_amp, decay_rate, timbre in tone_specs:
                 n_samples = int(sample_rate * duration)
-                phase = 0.0
+                freqs = freq_spec if isinstance(freq_spec, (tuple, list)) else (freq_spec,)
+                phases = [0.0] * len(freqs)
                 for i in range(n_samples):
                     t = float(i) / sample_rate
                     rel = (t / duration) if duration > 0 else 1.0
@@ -108,31 +112,51 @@ class SoundPlayer:
                     if timbre == "chime":
                         # Ataque rápido tipo campana y decaimiento natural limpio
                         env = math.exp(-decay_rate * rel)
+                    elif timbre in ("klaxon", "klaxon_drop"):
+                        # Pegada constante al 80% de la nota para que el klaxon golpee fuerte
+                        env = 1.0 if rel < 0.80 else math.exp(-decay_rate * ((rel - 0.80) / 0.20))
                     else:
                         # Sostenimiento firme (60%) para alertas/buzzers claros
                         env = 1.0 if rel < 0.60 else math.exp(-decay_rate * ((rel - 0.60) / 0.40))
 
-                    if t < 0.014:
-                        env *= (t / 0.014)
+                    if t < 0.012:
+                        env *= (t / 0.012)
                     elif duration - t < 0.012:
                         env *= max(0.0, (duration - t) / 0.012)
 
-                    if freq > 0:
-                        phase += 2.0 * math.pi * freq / sample_rate
-                        if timbre == "chime":
-                            val = (
-                                0.78 * math.sin(phase)
-                                + 0.16 * math.sin(2.0 * phase)
-                                + 0.06 * math.sin(3.0 * phase)
-                            )
-                        elif timbre == "alert":
-                            raw = 0.72 * math.sin(phase) + 0.22 * math.sin(2.0 * phase) + 0.06 * math.sin(3.0 * phase)
-                            val = math.tanh(1.30 * raw) / tanh_alert
-                        elif timbre == "buzzer":
-                            raw = 0.58 * math.sin(phase) + 0.28 * math.sin(2.0 * phase) + 0.14 * math.sin(3.0 * phase)
-                            val = math.tanh(1.60 * raw) / tanh_buzz
+                    if freqs[0] > 0:
+                        pitch_mul = (1.0 - 0.11 * rel) if timbre == "klaxon_drop" else 1.0
+                        if timbre in ("klaxon", "klaxon_drop"):
+                            # Acorde disonante con armónicos estilo bocina/klaxon saturada suavemente
+                            mix = 0.0
+                            for idx, f0 in enumerate(freqs):
+                                phases[idx] += 2.0 * math.pi * (f0 * pitch_mul) / sample_rate
+                                ph = phases[idx]
+                                voice = (
+                                    0.56 * math.sin(ph)
+                                    + 0.26 * math.sin(2.0 * ph)
+                                    + 0.12 * math.sin(3.0 * ph)
+                                    + 0.06 * math.sin(4.0 * ph)
+                                )
+                                mix += voice / len(freqs)
+                            val = math.tanh(2.15 * mix) / tanh_klaxon
                         else:
-                            val = math.sin(phase)
+                            phases[0] += 2.0 * math.pi * freqs[0] / sample_rate
+                            ph = phases[0]
+                            if timbre == "chime":
+                                val = (
+                                    0.78 * math.sin(ph)
+                                    + 0.16 * math.sin(2.0 * ph)
+                                    + 0.06 * math.sin(3.0 * ph)
+                                )
+                            elif timbre == "alert":
+                                raw = 0.72 * math.sin(ph) + 0.22 * math.sin(2.0 * ph) + 0.06 * math.sin(3.0 * ph)
+                                val = math.tanh(1.30 * raw) / tanh_alert
+                            elif timbre == "buzzer":
+                                raw = 0.58 * math.sin(ph) + 0.28 * math.sin(2.0 * ph) + 0.14 * math.sin(3.0 * ph)
+                                val = math.tanh(1.60 * raw) / tanh_buzz
+                            else:
+                                val = math.sin(ph)
                     else:
                         val = 0.0
 

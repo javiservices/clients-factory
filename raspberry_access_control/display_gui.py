@@ -785,12 +785,17 @@ class _FullScreenAlertOverlay(QWidget):
     def _draw_hazard_strip(self, p: QPainter, y: float, h: float, t: float, is_denied: bool):
         p.save()
         p.setClipRect(QRectF(0, y, 800, h))
-        stripe_bg = QColor("#21050A") if is_denied else QColor("#1A1304")
-        stripe_fg = QColor("#EF4444") if is_denied else QColor("#F59E0B")
+        if is_denied:
+            flash = math.sin(t * 16.0) > 0
+            stripe_bg = QColor("#450A0A") if flash else QColor("#1A0408")
+            stripe_fg = QColor("#FFFFFF") if flash else QColor("#EF4444")
+        else:
+            stripe_bg = QColor("#1A1304")
+            stripe_fg = QColor("#F59E0B")
         p.fillRect(QRectF(0, y, 800, h), stripe_bg)
 
         period = 42.0
-        speed = 92.0 if is_denied else 60.0
+        speed = 165.0 if is_denied else 60.0
         offset = (t * speed) % period
         p.setBrush(QBrush(stripe_fg))
         p.setPen(Qt.NoPen)
@@ -798,8 +803,8 @@ class _FullScreenAlertOverlay(QWidget):
         while x < 840:
             poly = QPainterPath()
             poly.moveTo(x, y + h)
-            poly.lineTo(x + 20.0, y + h)
-            poly.lineTo(x + 34.0, y)
+            poly.lineTo(x + 22.0, y + h)
+            poly.lineTo(x + 36.0, y)
             poly.lineTo(x + 14.0, y)
             poly.closeSubpath()
             p.drawPath(poly)
@@ -865,24 +870,53 @@ class _FullScreenAlertOverlay(QWidget):
         p.drawText(tag_rect, Qt.AlignCenter, self._short_tag)
 
     def _draw_error_hero(self, p: QPainter, cx: float, cy: float, t: float):
-        """Señal STOP / Error con X progresiva, ondas de alarma y barrera cerrada."""
-        # Ondas rojas expansivas de alarma
-        for off in (0.0, 0.5):
-            phase = ((t / 1.05) + off) % 1.0
-            ring_r = 68.0 + phase * 58.0
-            ring_col = QColor("#EF4444")
-            ring_col.setAlpha(int(165 * (1.0 - phase)))
+        """Señal STOP / ERROR agresiva: triple onda de choque, haces de sirena, octágono latiendo y barrera."""
+        alarm_on = math.sin(t * 16.0) > 0
+
+        # Haces rotativos de sirena policial roja detrás
+        beam_ang = t * 210.0
+        p.save()
+        p.translate(cx, cy - 16.0)
+        for b_off in (0.0, 180.0):
+            p.save()
+            p.rotate(beam_ang + b_off)
+            beam = QPainterPath()
+            beam.moveTo(0, 0)
+            beam.lineTo(-42, -138)
+            beam.lineTo(42, -138)
+            beam.closeSubpath()
+            beam_col = QColor("#EF4444")
+            beam_col.setAlpha(70 if alarm_on else 38)
+            p.setBrush(QBrush(beam_col))
+            p.setPen(Qt.NoPen)
+            p.drawPath(beam)
+            p.restore()
+        p.restore()
+
+        # Triple onda roja/blanca expansiva de choque
+        for off in (0.0, 0.33, 0.66):
+            phase = ((t / 0.85) + off) % 1.0
+            ring_r = 66.0 + phase * 68.0
+            ring_col = QColor("#FCA5A5") if (off == 0.0 and alarm_on) else QColor("#EF4444")
+            ring_col.setAlpha(int(215 * (1.0 - phase)))
             p.setBrush(Qt.NoBrush)
-            p.setPen(QPen(ring_col, 3.2 * (1.0 - 0.45 * phase)))
+            p.setPen(QPen(ring_col, 4.2 * (1.0 - 0.55 * phase)))
             p.drawEllipse(QRectF(cx - ring_r, cy - 16 - ring_r, ring_r * 2, ring_r * 2))
 
-        pulse = 1.0 + 0.035 * math.sin(t * 7.5)
+        pulse = 1.0 + 0.075 * abs(math.sin(t * 11.0))
         p.save()
         p.translate(cx, cy - 16.0)
         p.scale(pulse, pulse)
 
-        # Octágono STOP rojo con borde blanco
-        r = 76.0
+        # Halo rojo intenso parpadeante
+        glow = QColor("#EF4444")
+        glow.setAlpha(115 if alarm_on else 55)
+        p.setBrush(QBrush(glow))
+        p.setPen(Qt.NoPen)
+        p.drawEllipse(QRectF(-94, -94, 188, 188))
+
+        # Octágono STOP rojo gigante con doble borde parpadeante
+        r = 79.0
         oct_path = QPainterPath()
         for idx in range(8):
             ang = math.radians(22.5 + idx * 45.0)
@@ -895,36 +929,38 @@ class _FullScreenAlertOverlay(QWidget):
         oct_path.closeSubpath()
 
         err_grad = QLinearGradient(0, -r, 0, r)
-        err_grad.setColorAt(0.0, QColor("#F43F5E"))
-        err_grad.setColorAt(1.0, QColor("#B91C1C"))
+        err_grad.setColorAt(0.0, QColor("#FF1F4B" if alarm_on else "#E11D48"))
+        err_grad.setColorAt(1.0, QColor("#991B1B"))
         p.setBrush(QBrush(err_grad))
-        p.setPen(QPen(QColor("#FFE4E6"), 5.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.setPen(QPen(QColor("#FFFFFF" if alarm_on else "#FDA4AF"), 5.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
         p.drawPath(oct_path)
 
-        # Dibujo animado progresivo de la gran X blanca (0..0.34s)
-        prog = min(1.0, t / 0.34)
-        p.setPen(QPen(QColor("#FFFFFF"), 11.5, Qt.SolidLine, Qt.RoundCap))
-        p.setBrush(Qt.NoBrush)
-        off = 31.0
-        if prog > 0.0:
-            p1 = min(1.0, prog * 2.0)
-            p.drawLine(
-                QPointF(-off, -off),
-                QPointF(-off + 2 * off * p1, -off + 2 * off * p1),
-            )
-        if prog > 0.5:
-            p2 = min(1.0, (prog - 0.5) * 2.0)
-            p.drawLine(
-                QPointF(off, -off),
-                QPointF(off - 2 * off * p2, -off + 2 * off * p2),
-            )
+        # Gran X blanca con sombra intensa dibujada rápido (0..0.24s)
+        prog = min(1.0, t / 0.24)
+        off = 32.0
+        for pen_w, pen_col in ((16.0, QColor("#450A0A")), (12.0, QColor("#FFFFFF"))):
+            p.setPen(QPen(pen_col, pen_w, Qt.SolidLine, Qt.RoundCap))
+            p.setBrush(Qt.NoBrush)
+            if prog > 0.0:
+                p1 = min(1.0, prog * 2.0)
+                p.drawLine(
+                    QPointF(-off, -off),
+                    QPointF(-off + 2 * off * p1, -off + 2 * off * p1),
+                )
+            if prog > 0.5:
+                p2 = min(1.0, (prog - 0.5) * 2.0)
+                p.drawLine(
+                    QPointF(off, -off),
+                    QPointF(off - 2 * off * p2, -off + 2 * off * p2),
+                )
 
         p.restore()
 
-        # Barrera rayada roja/blanca de PASO CERRADO debajo
-        bar_rect = QRectF(cx - 98, cy + 82, 196, 32)
+        # Barrera rayada roja/blanca animada desplazándose abajo ("PROHIBIDO EL PASO")
+        bar_y = cy + 82.0 + math.sin(t * 14.0) * 2.0
+        bar_rect = QRectF(cx - 104, bar_y, 208, 34)
         p.setBrush(QBrush(QColor("#FFFFFF")))
-        p.setPen(QPen(QColor("#FCA5A5"), 2.0))
+        p.setPen(QPen(QColor("#FFFFFF" if alarm_on else "#FCA5A5"), 2.4))
         p.drawRoundedRect(bar_rect, 9, 9)
         p.save()
         clip_b = QPainterPath()
@@ -932,58 +968,80 @@ class _FullScreenAlertOverlay(QWidget):
         p.setClipPath(clip_b)
         p.setBrush(QBrush(QColor("#DC2626")))
         p.setPen(Qt.NoPen)
-        for sx in range(-110, 120, 32):
+        strip_shift = (t * 80.0) % 32.0
+        for sx in range(-140, 140, 32):
             band = QPainterPath()
-            band.moveTo(cx + sx, cy + 114)
-            band.lineTo(cx + sx + 14, cy + 114)
-            band.lineTo(cx + sx + 26, cy + 82)
-            band.lineTo(cx + sx + 12, cy + 82)
+            x0 = cx + sx + strip_shift
+            band.moveTo(x0, bar_y + 34)
+            band.lineTo(x0 + 15, bar_y + 34)
+            band.lineTo(x0 + 27, bar_y)
+            band.lineTo(x0 + 12, bar_y)
             band.closeSubpath()
             p.drawPath(band)
         p.restore()
 
-        pill = QRectF(cx - 64, cy + 87, 128, 22)
-        p.setBrush(QBrush(QColor(15, 10, 14, 235)))
-        p.setPen(QPen(QColor("#FCA5A5"), 1.2))
+        pill = QRectF(cx - 68, bar_y + 5, 136, 24)
+        p.setBrush(QBrush(QColor(18, 4, 8, 242)))
+        p.setPen(QPen(QColor("#FFFFFF" if alarm_on else "#FCA5A5"), 1.5))
         p.drawRoundedRect(pill, 7, 7)
-        p.setFont(_make_font(8.8, bold=True))
+        p.setFont(_make_font(9.2, bold=True))
         p.setPen(QColor("#FFFFFF"))
         p.drawText(pill, Qt.AlignCenter, "PASO CERRADO")
 
     def paintEvent(self, event):
         t = (self._elapsed.elapsed() / 1000.0) if self._elapsed.isValid() else 0.0
         is_denied = self._mode == "denied"
+        alarm_on = is_denied and (math.sin(t * 16.0) > 0)
 
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
         p.setRenderHint(QPainter.SmoothPixmapTransform, True)
 
-        # Fondo completo 800x480
+        # Fondo completo 800x480: en ERROR alterna pulso de sirena roja intensa
         bg_grad = QLinearGradient(0, 0, 800, 480)
         if is_denied:
-            bg_grad.setColorAt(0.0, QColor("#28060E"))
-            bg_grad.setColorAt(0.5, QColor("#14060A"))
-            bg_grad.setColorAt(1.0, QColor("#090407"))
+            if alarm_on:
+                bg_grad.setColorAt(0.0, QColor("#5A0918"))
+                bg_grad.setColorAt(0.5, QColor("#2B060F"))
+                bg_grad.setColorAt(1.0, QColor("#450614"))
+            else:
+                bg_grad.setColorAt(0.0, QColor("#2A050D"))
+                bg_grad.setColorAt(0.5, QColor("#120408"))
+                bg_grad.setColorAt(1.0, QColor("#1B040A"))
         else:
             bg_grad.setColorAt(0.0, QColor("#241804"))
             bg_grad.setColorAt(0.5, QColor("#120E06"))
             bg_grad.setColorAt(1.0, QColor("#090A0F"))
         p.fillRect(self.rect(), bg_grad)
 
-        # Bandas de precaución animadas arriba y abajo (pantalla completa)
-        self._draw_hazard_strip(p, 0, 28, t, is_denied)
-        self._draw_hazard_strip(p, 452, 28, -t, is_denied)
+        # Bandas de precaución animadas arriba y abajo (más anchas en ERROR)
+        strip_h = 34 if is_denied else 28
+        self._draw_hazard_strip(p, 0, strip_h, t, is_denied)
+        self._draw_hazard_strip(p, 480 - strip_h, strip_h, -t, is_denied)
 
-        # Micro-sacudida horizontal física en los primeros 450 ms del ERROR
-        shake_dx = (math.sin(t * 52.0) * math.exp(-t * 7.5) * 11.0) if (is_denied and t < 0.45) else 0.0
+        # Sacudida fuerte bidimensional en los primeros 600 ms del ERROR
+        if is_denied and t < 0.60:
+            amp = math.exp(-t * 5.2) * 18.0
+            shake_dx = math.sin(t * 58.0) * amp
+            shake_dy = math.cos(t * 47.0) * (amp * 0.45)
+        else:
+            shake_dx = 0.0
+            shake_dy = 0.0
         p.save()
-        p.translate(shake_dx, 0)
+        p.translate(shake_dx, shake_dy)
 
-        # Tarjeta escénica principal
-        stage_rect = QRectF(14, 38, 772, 404)
-        border_col = QColor("#EF4444") if is_denied else QColor("#F59E0B")
-        p.setBrush(QBrush(QColor(13, 17, 27, 224)))
-        p.setPen(QPen(border_col, 2.6))
+        # Tarjeta escénica principal con marco parpadeante agresivo en ERROR
+        stage_rect = QRectF(14, 42, 772, 396) if is_denied else QRectF(14, 38, 772, 404)
+        if is_denied:
+            border_col = QColor("#FFFFFF" if alarm_on else "#EF4444")
+            stage_bg = QColor(24, 6, 12, 232)
+            pen_w = 4.0 if alarm_on else 3.0
+        else:
+            border_col = QColor("#F59E0B")
+            stage_bg = QColor(13, 17, 27, 224)
+            pen_w = 2.6
+        p.setBrush(QBrush(stage_bg))
+        p.setPen(QPen(border_col, pen_w))
         p.drawRoundedRect(stage_rect, 20, 20)
 
         # Señalética animada a la izquierda
@@ -993,7 +1051,7 @@ class _FullScreenAlertOverlay(QWidget):
             self._draw_warning_hero(p, 150, 234, t)
 
         # Separador vertical sutil
-        p.setPen(QPen(QColor(255, 255, 255, 32), 1.5))
+        p.setPen(QPen(QColor(255, 255, 255, 42 if is_denied else 32), 1.5))
         p.drawLine(QPointF(286, 58), QPointF(286, 422))
 
         # Columna derecha (x=306..766, ancho 460)
@@ -1001,15 +1059,18 @@ class _FullScreenAlertOverlay(QWidget):
         has_avatar = (not is_denied) and (self._avatar is not None and not self._avatar.isNull())
         badge_w = 376.0 if has_avatar else 460.0
 
-        # 1. Píldora superior de estado
-        badge_bg = QColor("#EF4444") if is_denied else QColor("#10B981")
-        badge_bg.setAlpha(45)
-        badge_fg = QColor("#FDA4AF") if is_denied else QColor("#34D399")
-        badge_rect = QRectF(rx, 52, badge_w, 32)
+        # 1. Píldora superior de estado (en ERROR invierte colores al ritmo de la sirena)
+        if is_denied:
+            badge_bg = QColor("#DC2626") if alarm_on else QColor(239, 68, 68, 65)
+            badge_fg = QColor("#FFFFFF") if alarm_on else QColor("#FCA5A5")
+        else:
+            badge_bg = QColor(16, 185, 129, 45)
+            badge_fg = QColor("#34D399")
+        badge_rect = QRectF(rx, 54, badge_w, 34)
         p.setBrush(QBrush(badge_bg))
-        p.setPen(QPen(badge_fg, 1.5))
-        p.drawRoundedRect(badge_rect, 15, 15)
-        p.setFont(_make_font(10.0, bold=True))
+        p.setPen(QPen(badge_fg, 2.0 if is_denied else 1.5))
+        p.drawRoundedRect(badge_rect, 16, 16)
+        p.setFont(_make_font(10.5 if is_denied else 10.0, bold=True))
         p.setPen(badge_fg)
         p.drawText(badge_rect, Qt.AlignCenter, self._badge)
 
@@ -1030,51 +1091,61 @@ class _FullScreenAlertOverlay(QWidget):
         if not is_denied:
             p.setFont(_fit_font_to_box(self._member, 13.0, 9.5, int(badge_w), 26, bold=True))
             p.setPen(QColor("#F8FAFC"))
-            p.drawText(QRectF(rx, 90, badge_w, 26), Qt.AlignLeft | Qt.AlignVCenter, self._member)
+            p.drawText(QRectF(rx, 92, badge_w, 26), Qt.AlignLeft | Qt.AlignVCenter, self._member)
 
-        # 3. Titular principal inequívoco
-        head_y = 118.0 if not is_denied else 96.0
-        head_h = 68.0 if not is_denied else 78.0
+        # 3. Titular principal (en ERROR alterna rojo intenso / blanco brillante para máximo impacto)
+        head_y = 120.0 if not is_denied else 96.0
+        head_h = 66.0 if not is_denied else 80.0
         head_rect = QRectF(rx, head_y, 460, head_h)
-        head_col = QColor("#FB7185") if is_denied else QColor("#FBBF24")
-        p.setFont(_fit_font_to_box(self._headline, 26.5, 16.0, 460, int(head_h), bold=True))
+        head_col = (QColor("#FFFFFF") if alarm_on else QColor("#FF4D6D")) if is_denied else QColor("#FBBF24")
+        p.setFont(_fit_font_to_box(self._headline, 28.0 if is_denied else 26.5, 16.0, 460, int(head_h), bold=True))
         p.setPen(head_col)
         p.drawText(head_rect, Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, self._headline)
 
         # 4. Tarjeta central clara (aviso / motivo exacto)
         box_rect = QRectF(rx, 190, 460, 102)
-        box_bg = QColor("#360C16") if is_denied else QColor("#291E07")
-        box_border = QColor("#F43F5E") if is_denied else QColor("#FBBF24")
-        box_border.setAlpha(165)
+        box_bg = QColor("#4C0519" if alarm_on else "#360C16") if is_denied else QColor("#291E07")
+        box_border = QColor("#FFFFFF" if alarm_on else "#F43F5E") if is_denied else QColor(251, 191, 36, 165)
         p.setBrush(QBrush(box_bg))
-        p.setPen(QPen(box_border, 1.8))
+        p.setPen(QPen(box_border, 2.2 if is_denied else 1.8))
         p.drawRoundedRect(box_rect, 14, 14)
 
         primary_text = self._reason if not is_denied else f"{self._reason} · {self._member}"
-        p.setFont(_fit_font_to_box(primary_text, 13.0, 9.8, 432, 86, bold=True))
-        p.setPen(QColor("#FFE4E6") if is_denied else QColor("#FEF3C7"))
+        p.setFont(_fit_font_to_box(primary_text, 13.5 if is_denied else 13.0, 9.8, 432, 86, bold=True))
+        p.setPen(QColor("#FFFFFF") if is_denied else QColor("#FEF3C7"))
         p.drawText(box_rect.adjusted(14, 7, -14, -7), Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, primary_text)
 
         # 5. Subtítulo de orientación amable
         sub_rect = QRectF(rx, 302, 460, 68)
-        p.setBrush(QBrush(QColor(255, 255, 255, 14)))
-        p.setPen(QPen(QColor(255, 255, 255, 52), 1.2))
+        p.setBrush(QBrush(QColor(255, 255, 255, 18 if is_denied else 14)))
+        p.setPen(QPen(QColor(255, 255, 255, 70 if is_denied else 52), 1.2))
         p.drawRoundedRect(sub_rect, 12, 12)
         p.setFont(_fit_font_to_box(self._sub_msg, 11.2, 9.0, 434, 58, bold=False))
-        p.setPen(QColor("#E2E8F0"))
+        p.setPen(QColor("#F1F5F9"))
         p.drawText(sub_rect.adjusted(13, 5, -13, -5), Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, self._sub_msg)
 
         # 6. Pie de acción
         foot_rect = QRectF(rx, 380, 460, 44)
-        foot_col = QColor("#F87171") if is_denied else QColor("#FCD34D")
-        p.setBrush(QBrush(QColor(foot_col.red(), foot_col.green(), foot_col.blue(), 34)))
-        p.setPen(QPen(foot_col, 1.5))
+        if is_denied:
+            foot_bg = QColor("#EF4444") if alarm_on else QColor(239, 68, 68, 48)
+            foot_fg = QColor("#FFFFFF")
+        else:
+            foot_bg = QColor(252, 211, 77, 34)
+            foot_fg = QColor("#FCD34D")
+        p.setBrush(QBrush(foot_bg))
+        p.setPen(QPen(foot_fg, 1.8 if is_denied else 1.5))
         p.drawRoundedRect(foot_rect, 11, 11)
-        p.setFont(_make_font(10.0, bold=True))
-        p.setPen(foot_col)
+        p.setFont(_make_font(10.5 if is_denied else 10.0, bold=True))
+        p.setPen(foot_fg)
         p.drawText(foot_rect, Qt.AlignCenter, self._footer)
 
         p.restore()
+
+        # Flash blanco inicial de impacto (0..90 ms) al saltar el ERROR
+        if is_denied and t < 0.09:
+            flash_a = int(170 * (1.0 - t / 0.09))
+            p.fillRect(self.rect(), QColor(255, 255, 255, flash_a))
+
         p.end()
 
 
