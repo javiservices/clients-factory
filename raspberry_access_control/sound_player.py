@@ -13,13 +13,14 @@ import logging
 logger = logging.getLogger(__name__)
 
 SOUNDS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sounds")
+SOUND_ENABLED = False  # Desactivado para evitar apagados/caídas de tensión en la pantalla por consumo de audio
 
 
 class SoundPlayer:
-    """Gestiona y reproduce efectos sonoros con control de potencia eléctrica."""
+    """Gestiona y reproduce efectos sonoros (desactivable vía SOUND_ENABLED)."""
 
-    def __init__(self):
-        os.makedirs(SOUNDS_DIR, exist_ok=True)
+    def __init__(self, enabled: bool = SOUND_ENABLED):
+        self.enabled      = enabled
         self.path_read    = os.path.join(SOUNDS_DIR, "card_read.wav")
         self.path_granted = os.path.join(SOUNDS_DIR, "access_granted.wav")
         self.path_warning = os.path.join(SOUNDS_DIR, "access_warning.wav")
@@ -27,8 +28,27 @@ class SoundPlayer:
         self._play_lock   = threading.Lock()
         self._active_proc = None
 
-        self._ensure_sound_files()
-        self._ensure_hdmi_sink()
+        if self.enabled:
+            os.makedirs(SOUNDS_DIR, exist_ok=True)
+            self._ensure_sound_files()
+            self._ensure_hdmi_sink()
+        else:
+            self._mute_all()
+            logger.info("[AUDIO] Audio desactivado (modo silencioso para proteger la pantalla).")
+
+    def _mute_all(self):
+        """Silencia las salidas de audio HDMI/jack para evitar consumo eléctrico del altavoz."""
+        def task():
+            try:
+                subprocess.run(["amixer", "-c", "1", "sset", "PCM", "0%", "mute"], capture_output=True, timeout=2)
+                subprocess.run(["amixer", "-c", "0", "sset", "PCM", "0%", "mute"], capture_output=True, timeout=2)
+                env = dict(os.environ, XDG_RUNTIME_DIR="/run/user/1000")
+                subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "0.00"], env=env, capture_output=True, timeout=2)
+                subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1"], env=env, capture_output=True, timeout=2)
+            except Exception as e:
+                logger.debug(f"[AUDIO] Silenciando salidas: {e}")
+
+        threading.Thread(target=task, daemon=True).start()
 
     def _ensure_hdmi_sink(self):
         """Ajusta el volumen de salida al 80% para buena potencia sin provocar caídas de tensión."""
@@ -141,6 +161,9 @@ class SoundPlayer:
             logger.error(f"[AUDIO] Error generando {filepath}: {e}")
 
     def _play_async(self, filepath):
+        if not self.enabled:
+            return
+
         def run():
             if not os.path.exists(filepath):
                 return
