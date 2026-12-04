@@ -2,16 +2,19 @@
 
 namespace App\Controller;
 
+use App\Entity\BillingRecord;
 use App\Entity\Client;
 use App\Entity\Subscription;
 use App\Entity\SubscriptionType;
 use App\Form\ClientType;
 use App\Repository\AccessLogRepository;
+use App\Repository\BillingRecordRepository;
 use App\Repository\ClientRepository;
 use App\Repository\SubscriptionRepository;
 use App\Service\EncryptionService;
 use App\Service\ImageOptimizerService;
 use App\Service\InvoiceService;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -29,6 +32,7 @@ final class ClientController extends AbstractController
     public function index(
         Request $request,
         ClientRepository $clientRepository,
+        BillingRecordRepository $billingRecordRepository,
         EntityManagerInterface $em,
         EncryptionService $encryptionService
     ): Response {
@@ -236,6 +240,7 @@ final class ClientController extends AbstractController
         // 5. Mapear únicamente los clientes de la página actual
         $clientsWithPaymentStatus = [];
         $today = new \DateTime('today');
+        $billedThisMonthMap = $billingRecordRepository->findBilledMapForMonth($today);
 
         foreach ($clients as $client) {
             $sub = $client->getSubscriptions()->last() ?: null;
@@ -289,6 +294,7 @@ final class ClientController extends AbstractController
                 'daysRemaining' => $daysRemaining,
                 'lastPaidMonth' => $lastPaidMonth,
                 'paymentUntil' => $paymentUntil,
+                'billedThisMonth' => $billedThisMonthMap[$client->getId()] ?? null,
             ];
         }
 
@@ -311,10 +317,13 @@ final class ClientController extends AbstractController
         EntityManagerInterface $entityManager,
         InvoiceService $invoiceService,
         ImageOptimizerService $imageOptimizer,
-        ClientRepository $clientRepository
+        ClientRepository $clientRepository,
+        BillingRecordRepository $billingRecordRepository
     ): Response {
         // Obtener la última suscripción del cliente
         $lastSubscription = $client->getLastSubscription();
+        $wasAlreadyPaid = $lastSubscription !== null && $lastSubscription->isActive();
+        $existingMonthBilling = $billingRecordRepository->findOneByClientAndMonth($client, new \DateTime());
         // Crear el formulario con el tipo de suscripción actual preseleccionado
         $form = $this->createForm(ClientType::class, $client, [
             'default_subscription_type' => $lastSubscription?->getSubscriptionType(),
@@ -447,26 +456,38 @@ final class ClientController extends AbstractController
                     $description = sprintf('Pago de suscripción %s (Importe ajustado: %.2f €)', $subscriptionType->getName(), $finalAmount);
                 }
 
-                // Crear registro de facturación y generar factura
-                $billingRecord = new \App\Entity\BillingRecord();
-                $billingRecord->setClient($client);
-                $billingRecord->setSubscription($lastSubscription);
-                $billingRecord->setBillingDate(new \DateTime());
-                $billingRecord->setPeriodStart($startDate);
-                $billingRecord->setPeriodEnd($endDate);
-                $billingRecord->setAmount(number_format($finalAmount, 2, '.', ''));
-                $billingRecord->setDescription($description);
-                $billingRecord->setIsBilled(false);
+                if (!$wasAlreadyPaid && $existingMonthBilling === null) {
+                    // Crear registro de facturación solo si pasa de no pagado a pagado y no tiene cobro este mes
+                    $billingRecord = new BillingRecord();
+                    $billingRecord->setClient($client);
+                    $billingRecord->setSubscription($lastSubscription);
+                    $billingRecord->setBillingDate(new \DateTime());
+                    $billingRecord->setPeriodStart($startDate);
+                    $billingRecord->setPeriodEnd($endDate);
+                    $billingRecord->setAmount(number_format($finalAmount, 2, '.', ''));
+                    $billingRecord->setDescription($description);
+                    $billingRecord->setIsBilled(false);
+                    $billingRecord->setIncludeInExport(true);
 
-                $entityManager->persist($billingRecord);
+                    $entityManager->persist($billingRecord);
 
-                // Generar factura inmediatamente para este registro de facturación
-                try {
-                    $invoice = $invoiceService->generateInvoiceForBillingRecord($billingRecord, $this->getUser());
+                    try {
+                        $invoice = $invoiceService->generateInvoiceForBillingRecord($billingRecord, $this->getUser());
+                        $formattedEnd = $endDate ? ' hasta el ' . $endDate->format('d/m/Y') : ' con acceso ilimitado';
+                        $this->addFlash('success', 'Cliente actualizado y cobro registrado correctamente' . $formattedEnd . '. Factura: ' . $invoice->getInvoiceNumber() . ' (' . number_format($finalAmount, 2, ',', '.') . ' €)');
+                    } catch (\Exception $e) {
+                        $formattedEnd = $endDate ? ' hasta el ' . $endDate->format('d/m/Y') : ' con acceso ilimitado';
+                        $this->addFlash('success', 'Cliente actualizado y cobro mensual registrado correctamente' . $formattedEnd . ' (' . number_format($finalAmount, 2, ',', '.') . ' €).');
+                    }
+                } elseif (!$wasAlreadyPaid && $existingMonthBilling !== null) {
+                    $this->addFlash('warning', sprintf(
+                        'Datos y acceso actualizados. Este socio ya tenía un cobro registrado este mes (%s · %s €), por lo que no se ha vuelto a facturar.',
+                        $existingMonthBilling->getBillingDate()->format('d/m/Y'),
+                        number_format((float) $existingMonthBilling->getAmount(), 2, ',', '.')
+                    ));
+                } else {
                     $formattedEnd = $endDate ? ' hasta el ' . $endDate->format('d/m/Y') : ' con acceso ilimitado';
-                    $this->addFlash('success', 'Cliente actualizado y factura generada correctamente' . $formattedEnd . '. Factura: ' . $invoice->getInvoiceNumber() . ' (' . number_format($finalAmount, 2, ',', '.') . ' €)');
-                } catch (\Exception $e) {
-                    $this->addFlash('warning', 'Cliente actualizado correctamente, pero no se pudo generar la factura: ' . $e->getMessage());
+                    $this->addFlash('success', 'Datos del socio actualizados correctamente (' . $formattedEnd . '), sin generar una nueva factura.');
                 }
             } else {
                 $lastSubscription->setIsActive(false);
@@ -489,14 +510,18 @@ final class ClientController extends AbstractController
                     }
                 }
                 return $this->redirectToRoute('app_client_index');
+            } catch (UniqueConstraintViolationException $e) {
+                $this->addFlash('error', 'Este socio ya tiene un cobro registrado este mes. No se puede facturar más de 1 vez al mes.');
             } catch (\Exception $e) {
                 $this->addFlash('error', 'Error al actualizar el cliente: ' . $e->getMessage());
             }
         }
     
         return $this->render('client/edit.html.twig', [
-            'client' => $client,
-            'form' => $form->createView(),
+            'client'              => $client,
+            'form'                => $form->createView(),
+            'alreadyPaidOrBilled' => $wasAlreadyPaid || $existingMonthBilling !== null,
+            'billedThisMonth'     => $existingMonthBilling,
         ]);
     }
     
@@ -637,8 +662,8 @@ final class ClientController extends AbstractController
                         $description = sprintf('Pago inicial de suscripción %s (Importe ajustado: %.2f €)', $subscriptionType->getName(), $finalAmount);
                     }
 
-                    // Crear registro de facturación y generar factura
-                    $billingRecord = new \App\Entity\BillingRecord();
+                    // Crear registro de facturación inicial
+                    $billingRecord = new BillingRecord();
                     $billingRecord->setClient($client);
                     $billingRecord->setSubscription($subscription);
                     $billingRecord->setBillingDate(new \DateTime());
@@ -647,17 +672,19 @@ final class ClientController extends AbstractController
                     $billingRecord->setAmount(number_format($finalAmount, 2, '.', ''));
                     $billingRecord->setDescription($description);
                     $billingRecord->setIsBilled(false);
+                    $billingRecord->setIncludeInExport(true);
 
                     $entityManager->persist($billingRecord);
                     $entityManager->flush();
 
-                    // Generar factura inmediatamente para este registro de facturación
+                    // Generar factura inmediatamente si la empresa emisora está configurada
                     try {
                         $invoice = $invoiceService->generateInvoiceForBillingRecord($billingRecord, $this->getUser());
                         $formattedEnd = $endDate ? ' hasta el ' . $endDate->format('d/m/Y') : ' con acceso ilimitado';
                         $this->addFlash('success', 'Cliente creado y factura generada correctamente' . $formattedEnd . '. Factura: ' . $invoice->getInvoiceNumber() . ' (' . number_format($finalAmount, 2, ',', '.') . ' €)');
                     } catch (\Exception $e) {
-                        $this->addFlash('warning', 'Cliente creado correctamente, pero no se pudo generar la factura: ' . $e->getMessage());
+                        $formattedEnd = $endDate ? ' hasta el ' . $endDate->format('d/m/Y') : ' con acceso ilimitado';
+                        $this->addFlash('success', 'Cliente creado y cobro inicial registrado correctamente' . $formattedEnd . '.');
                     }
                 } else {
                     $entityManager->flush();
@@ -677,7 +704,11 @@ final class ClientController extends AbstractController
     }
 
     #[Route('/{id}', name: 'app_client_show', methods: ['GET'], requirements: ['id' => '\d+'])]
-    public function show(Client $client, AccessLogRepository $accessLogRepo): Response
+    public function show(
+        Client $client,
+        AccessLogRepository $accessLogRepo,
+        BillingRecordRepository $billingRecordRepository
+    ): Response
     {
         $lastSubscription = $client->getSubscriptions()->last() ?: null;
         $hasPaid = false;
@@ -714,14 +745,16 @@ final class ClientController extends AbstractController
         }
 
         $recentLogs = $accessLogRepo->findRecentByClient($client, 20);
+        $billedThisMonth = $billingRecordRepository->findOneByClientAndMonth($client, new \DateTime());
 
         return $this->render('client/show.html.twig', [
-            'client'        => $client,
-            'hasPaid'       => $hasPaid,
-            'paymentUntil'  => $paymentUntil,
-            'lastPaidMonth' => $lastPaidMonth,
-            'subscription'  => $lastSubscription,
-            'recentLogs'    => $recentLogs,
+            'client'          => $client,
+            'hasPaid'         => $hasPaid,
+            'paymentUntil'    => $paymentUntil,
+            'lastPaidMonth'   => $lastPaidMonth,
+            'subscription'    => $lastSubscription,
+            'recentLogs'      => $recentLogs,
+            'billedThisMonth' => $billedThisMonth,
         ]);
     }
 
@@ -771,7 +804,8 @@ final class ClientController extends AbstractController
         Request $request,
         Client $client,
         EntityManagerInterface $entityManager,
-        InvoiceService $invoiceService
+        InvoiceService $invoiceService,
+        BillingRecordRepository $billingRecordRepository
     ): Response {
         $isAjax = $request->isXmlHttpRequest() || str_contains($request->headers->get('Accept', ''), 'application/json');
 
@@ -780,6 +814,21 @@ final class ClientController extends AbstractController
                 return $this->json(['success' => false, 'message' => 'Token de seguridad inválido.'], 400);
             }
             $this->addFlash('error', 'Token de seguridad inválido.');
+            return $this->redirectAfterRenew($request, $client);
+        }
+
+        // Regla estricta: un mismo usuario NO se puede facturar más de 1 vez al mes natural
+        $existingMonthBilling = $billingRecordRepository->findOneByClientAndMonth($client, new \DateTime());
+        if ($existingMonthBilling !== null) {
+            $dupMsg = sprintf(
+                'No se puede facturar: este socio ya tiene un cobro registrado este mes (%s · %s €). Solo se permite 1 facturación al mes por socio.',
+                $existingMonthBilling->getBillingDate()->format('d/m/Y'),
+                number_format((float) $existingMonthBilling->getAmount(), 2, ',', '.')
+            );
+            if ($isAjax) {
+                return $this->json(['success' => false, 'message' => $dupMsg, 'alreadyBilled' => true], 409);
+            }
+            $this->addFlash('error', $dupMsg);
             return $this->redirectAfterRenew($request, $client);
         }
 
@@ -887,7 +936,7 @@ final class ClientController extends AbstractController
         }
 
         // Crear registro de facturación
-        $billingRecord = new \App\Entity\BillingRecord();
+        $billingRecord = new BillingRecord();
         $billingRecord->setClient($client);
         $billingRecord->setSubscription($lastSubscription);
         $billingRecord->setBillingDate(new \DateTime());
@@ -896,11 +945,19 @@ final class ClientController extends AbstractController
         $billingRecord->setAmount(number_format($finalAmount, 2, '.', ''));
         $billingRecord->setDescription($description);
         $billingRecord->setIsBilled(false);
+        $billingRecord->setIncludeInExport(true);
 
         $entityManager->persist($billingRecord);
 
         try {
             $entityManager->flush();
+        } catch (UniqueConstraintViolationException $e) {
+            $dupMsg = 'Este socio ya tiene un cobro registrado este mes. Solo se permite 1 facturación al mes por socio.';
+            if ($isAjax) {
+                return $this->json(['success' => false, 'message' => $dupMsg, 'alreadyBilled' => true], 409);
+            }
+            $this->addFlash('error', $dupMsg);
+            return $this->redirectAfterRenew($request, $client);
         } catch (\Exception $e) {
             if ($isAjax) {
                 return $this->json(['success' => false, 'message' => 'Error al renovar la suscripción: ' . $e->getMessage()], 500);
@@ -909,7 +966,7 @@ final class ClientController extends AbstractController
             return $this->redirectAfterRenew($request, $client);
         }
 
-        // Generar factura inmediatamente para este registro de facturación
+        // Generar factura inmediatamente si la empresa emisora está configurada
         $invoiceNumber = null;
         $formattedEnd = $endDate ? ' hasta el ' . $endDate->format('d/m/Y') : ' con acceso ilimitado';
         try {
@@ -918,8 +975,8 @@ final class ClientController extends AbstractController
             $msg = 'Suscripción renovada y factura generada correctamente (' . $formattedEnd . '). Factura: ' . $invoiceNumber;
             $this->addFlash('success', $msg);
         } catch (\Exception $e) {
-            $msg = 'Suscripción renovada correctamente (' . $formattedEnd . '), pero no se pudo generar la factura: ' . $e->getMessage();
-            $this->addFlash('warning', $msg);
+            $msg = 'Suscripción renovada y cobro mensual registrado correctamente (' . $formattedEnd . ').';
+            $this->addFlash('success', $msg);
         }
 
         if ($isAjax) {

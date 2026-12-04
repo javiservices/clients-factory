@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Entity\BillingRecord;
+use App\Entity\Client;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -73,5 +74,57 @@ class BillingRecordRepository extends ServiceEntityRepository
             ->getQuery()
             ->getResult()
         ;
+    }
+
+    /**
+     * Comprueba si el socio ya tiene algún registro de facturación en el mes natural dado.
+     */
+    public function findOneByClientAndMonth(Client $client, \DateTimeInterface $date): ?BillingRecord
+    {
+        $monthStart = \DateTimeImmutable::createFromInterface($date)->modify('first day of this month 00:00:00');
+        $monthEnd   = \DateTimeImmutable::createFromInterface($date)->modify('last day of this month 23:59:59');
+
+        return $this->createQueryBuilder('b')
+            ->andWhere('b.client = :client')
+            ->andWhere('b.billingDate >= :start')
+            ->andWhere('b.billingDate <= :end')
+            ->setParameter('client', $client)
+            ->setParameter('start', $monthStart)
+            ->setParameter('end', $monthEnd)
+            ->orderBy('b.billingDate', 'ASC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    /**
+     * Devuelve un mapa [clientId => BillingRecord] de clientes ya facturados en el mes dado.
+     *
+     * @return array<int, BillingRecord>
+     */
+    public function findBilledMapForMonth(\DateTimeInterface $date): array
+    {
+        $monthStart = \DateTimeImmutable::createFromInterface($date)->modify('first day of this month 00:00:00');
+        $monthEnd   = \DateTimeImmutable::createFromInterface($date)->modify('last day of this month 23:59:59');
+
+        /** @var BillingRecord[] $rows */
+        $rows = $this->createQueryBuilder('b')
+            ->andWhere('b.billingDate >= :start')
+            ->andWhere('b.billingDate <= :end')
+            ->setParameter('start', $monthStart)
+            ->setParameter('end', $monthEnd)
+            ->orderBy('b.billingDate', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $cid = $row->getClient()?->getId();
+            if ($cid !== null && !isset($map[$cid])) {
+                $map[$cid] = $row;
+            }
+        }
+
+        return $map;
     }
 }

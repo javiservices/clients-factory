@@ -40,6 +40,9 @@ class BillingRecord
     #[ORM\Column]
     private ?bool $isBilled = false;
 
+    #[ORM\Column(options: ['default' => true])]
+    private bool $includeInExport = true;
+
     #[ORM\ManyToOne(inversedBy: 'billingRecords')]
     private ?Invoice $invoice = null;
 
@@ -140,6 +143,18 @@ class BillingRecord
     public function setIsBilled(bool $isBilled): static
     {
         $this->isBilled = $isBilled;
+
+        return $this;
+    }
+
+    public function isIncludeInExport(): bool
+    {
+        return $this->includeInExport;
+    }
+
+    public function setIncludeInExport(bool $includeInExport): static
+    {
+        $this->includeInExport = $includeInExport;
 
         return $this;
     }

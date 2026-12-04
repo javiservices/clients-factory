@@ -177,6 +177,20 @@
                     <div class="card border rounded-3 p-3.5" style="background:#ffffff; border-color:#e2e8f0 !important; box-shadow:0 1px 3px rgba(0,0,0,0.03);">
                         
                         {# Cabecera del panel: Tipo de cuota + Estado del pago y vencimiento #}
+                        {% if alreadyPaidOrBilled|default(false) %}
+                            <div class="alert alert-info py-2 px-3 mb-3 small d-flex align-items-start gap-2 rounded-2" style="background:#EFF6FF; border-color:#BFDBFE; color:#1E40AF;">
+                                <i class="bi bi-shield-check fs-6 flex-shrink-0 mt-0.5"></i>
+                                <div>
+                                    <strong>Edición segura (sin cobro duplicado):</strong>
+                                    {% if billedThisMonth is defined and billedThisMonth %}
+                                        Este socio ya tiene un cobro registrado este mes ({{ billedThisMonth.billingDate|date('d/m/Y') }} · {{ billedThisMonth.amount|number_format(2, ',', '.') }} €).
+                                    {% else %}
+                                        La suscripción ya está activa.
+                                    {% endif %}
+                                    Guardar cambios actualizará los datos, tarjeta y fechas del socio sin volver a facturarle.
+                                </div>
+                            </div>
+                        {% endif %}
                         <div class="row g-3 align-items-start mb-3">
                             <div class="col-12 col-md-6">
                                 <label class="form-label small fw-semibold" for="{{ form.subscriptionType.vars.id }}">

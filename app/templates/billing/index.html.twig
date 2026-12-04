@@ -25,33 +25,96 @@
             transform: translateY(-2px);
             box-shadow: 0 4px 12px rgba(0,0,0,0.08);
         }
-        .badge-external {
-            background: #D1FAE5;
-            color: #065F46;
-            font-weight: 600;
-            font-size: 0.72rem;
-            padding: 0.25rem 0.6rem;
-            border-radius: 999px;
-            display: inline-flex;
-            align-items: center;
-            gap: 0.3rem;
-            white-space: nowrap;
-        }
         .amount-highlight {
             font-size: 1rem;
             font-weight: 700;
             color: #059669;
             white-space: nowrap;
+            transition: color 0.18s ease, opacity 0.18s ease;
         }
+
+        /* ─── Botón Switch Tactil "Exportar / Excluido" ─── */
+        .btn-export-toggle {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            padding: 0.34rem 0.72rem;
+            border-radius: 999px;
+            font-size: 0.76rem;
+            font-weight: 700;
+            line-height: 1.2;
+            cursor: pointer;
+            border: 1.5px solid #10B981;
+            background: #ECFDF5;
+            color: #047857;
+            transition: all 0.18s ease;
+            white-space: nowrap;
+            user-select: none;
+            min-height: 32px;
+        }
+        .btn-export-toggle:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 2px 8px rgba(16, 185, 129, 0.2);
+        }
+        .btn-export-toggle .toggle-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #10B981;
+            box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.22);
+            transition: all 0.18s ease;
+            flex-shrink: 0;
+        }
+        .btn-export-toggle.is-excluded {
+            border-color: #FCA5A5;
+            background: #FEF2F2;
+            color: #B91C1C;
+        }
+        .btn-export-toggle.is-excluded:hover:not(:disabled) {
+            box-shadow: 0 2px 8px rgba(239, 68, 68, 0.18);
+        }
+        .btn-export-toggle.is-excluded .toggle-dot {
+            background: #EF4444;
+            box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2);
+        }
+        .btn-export-toggle:disabled {
+            opacity: 0.65;
+            cursor: wait;
+        }
+
+        /* Fila / tarjeta excluida de exportación */
+        tr.is-export-excluded {
+            background-color: #FAFAFA !important;
+        }
+        tr.is-export-excluded td:not(.export-toggle-cell):not(.actions-cell) {
+            opacity: 0.54;
+        }
+        tr.is-export-excluded .amount-highlight {
+            color: #94A3B8;
+            text-decoration: line-through;
+        }
+        .billing-record-card.is-export-excluded {
+            background: #FAFAFA;
+            border-color: #FECACA;
+        }
+        .billing-record-card.is-export-excluded .card-exportable-dim {
+            opacity: 0.56;
+        }
+        .billing-record-card.is-export-excluded .amount-highlight {
+            color: #94A3B8;
+            text-decoration: line-through;
+        }
+
         /* Vista de tarjetas en móvil */
         .billing-record-card {
             background: #ffffff;
             border: 1px solid var(--c-gray-200, #E5E7EB);
             border-radius: var(--radius, 12px);
-            padding: 0.875rem 1rem;
+            padding: 0.9rem 1rem;
             margin-bottom: 0.75rem;
             box-shadow: 0 1px 2px rgba(0,0,0,0.04);
-            transition: border-color 0.15s ease;
+            transition: border-color 0.15s ease, background-color 0.18s ease;
             box-sizing: border-box;
             max-width: 100%;
             overflow: hidden;
@@ -60,7 +123,8 @@
         .billing-record-card:hover {
             border-color: var(--c-gray-300, #CBD5E1);
         }
-        .billing-record-card .client-avatar-sm {
+        .billing-record-card .client-avatar-sm,
+        .client-avatar-sm {
             width: 36px;
             height: 36px;
             font-size: 0.8rem;
@@ -73,6 +137,40 @@
             justify-content: center;
             flex-shrink: 0;
         }
+        .quick-period-btn {
+            font-size: 0.75rem;
+            padding: 0.25rem 0.6rem;
+            border-radius: 999px;
+            font-weight: 600;
+        }
+
+        /* Toast flotante */
+        .billing-toast-container {
+            position: fixed;
+            bottom: 1.25rem;
+            right: 1.25rem;
+            z-index: 1080;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            max-width: calc(100vw - 2.5rem);
+        }
+        .billing-toast {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            padding: 0.7rem 1rem;
+            border-radius: 12px;
+            font-size: 0.84rem;
+            font-weight: 600;
+            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.18);
+            animation: billingToastIn 0.2s ease-out;
+        }
+        @keyframes billingToastIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
         @media (max-width: 767.98px) {
             .page-header {
                 flex-direction: column;
@@ -86,16 +184,16 @@
                 width: 100%;
             }
             .page-header-actions .btn {
-                padding: 0.5rem 0.65rem;
-                font-size: 0.8rem;
+                padding: 0.55rem 0.75rem;
+                font-size: 0.82rem;
                 justify-content: center;
                 display: flex;
                 align-items: center;
                 text-align: center;
             }
             .billing-stat-row .stat-card {
-                padding: 0.625rem 0.65rem !important;
-                gap: 0.5rem !important;
+                padding: 0.65rem 0.7rem !important;
+                gap: 0.55rem !important;
                 border-radius: 10px !important;
                 min-width: 0 !important;
                 box-sizing: border-box !important;
@@ -108,56 +206,33 @@
                 border-radius: 8px !important;
             }
             .billing-stat-row .stat-card-value {
-                font-size: 0.95rem !important;
+                font-size: 0.96rem !important;
                 line-height: 1.2 !important;
                 font-weight: 700 !important;
             }
             .billing-stat-row .stat-card-label {
-                font-size: 0.68rem !important;
+                font-size: 0.7rem !important;
                 line-height: 1.2 !important;
                 color: var(--c-gray-500, #64748B) !important;
-                word-break: break-word !important;
-                overflow-wrap: break-word !important;
                 white-space: normal !important;
+            }
+            .btn-export-toggle {
+                min-height: 36px;
+                padding: 0.4rem 0.8rem;
+                font-size: 0.8rem;
             }
         }
         @media (max-width: 575.98px) {
             .page-header-actions {
-                display: flex !important;
-                flex-direction: column !important;
+                display: grid !important;
+                grid-template-columns: 1fr !important;
                 width: 100% !important;
                 gap: 0.5rem !important;
             }
-            .page-header-actions .btn {
-                width: 100% !important;
-                justify-content: center !important;
-                padding: 0.55rem 0.85rem !important;
-                font-size: 0.85rem !important;
-            }
-            .billing-stat-row .stat-card {
-                padding: 0.5rem 0.45rem !important;
-                gap: 0.35rem !important;
-                border-radius: 9px !important;
-            }
-            .billing-stat-row .stat-card-icon {
-                width: 28px !important;
-                height: 28px !important;
-                min-width: 28px !important;
-                font-size: 0.8rem !important;
-                border-radius: 6px !important;
-            }
-            .billing-stat-row .stat-card-value {
-                font-size: 0.88rem !important;
-                line-height: 1.15 !important;
-                font-weight: 700 !important;
-            }
-            .billing-stat-row .stat-card-label {
-                font-size: 0.64rem !important;
-                line-height: 1.15 !important;
-                color: var(--c-gray-500, #64748B) !important;
-                word-break: break-word !important;
-                overflow-wrap: break-word !important;
-                white-space: normal !important;
+            .billing-toast-container {
+                left: 1rem;
+                right: 1rem;
+                bottom: 1rem;
             }
         }
     </style>
@@ -172,29 +247,43 @@
             <h2 class="page-header-title">
                 <i class="bi bi-receipt me-2" style="color:var(--c-primary,#D72638)"></i>Facturación y Cobros
             </h2>
-            <p class="page-header-sub">Historial de cobros y exportación para gestoría externa</p>
+            <p class="page-header-sub">Control mensual único por socio y exportación directa para gestoría</p>
         </div>
     </div>
     <div class="page-header-actions d-flex align-items-center gap-2 flex-wrap">
         <a href="{{ path('app_billing_export_csv', {start_date: startDate, end_date: endDate, search: search}) }}"
-           class="btn btn-outline-success"
-           title="Descargar listado en formato CSV para Microsoft Excel">
-            <i class="bi bi-file-earmark-excel me-1" aria-hidden="true"></i>Exportar CSV
+           class="btn btn-success fw-semibold shadow-sm d-inline-flex align-items-center gap-1.5"
+           id="btnExportCsv"
+           title="Exportar CSV (Nombre, Apellidos, DNI, Fecha de cobro e Importe) de los registros activos">
+            <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>
+            <span>Exportar CSV</span>
+            <span class="badge bg-white text-success rounded-pill ms-1" id="exportCsvCountBadge">{{ exportableCount }}</span>
         </a>
         <a href="{{ path('app_billing_export_sepa', {start_date: startDate, end_date: endDate, search: search}) }}"
-           class="btn btn-primary"
-           title="Generar remesa bancaria en XML SEPA ISO 20022 pain.008.001.02 (Norma 19 de adeudos directos)">
-            <i class="bi bi-file-earmark-code me-1" aria-hidden="true"></i>Remesa SEPA (XML)
+           class="btn btn-outline-primary fw-semibold d-inline-flex align-items-center gap-1.5"
+           title="Generar remesa bancaria XML SEPA ISO 20022 de los registros activos con IBAN">
+            <i class="bi bi-file-earmark-code" aria-hidden="true"></i>
+            <span>Remesa SEPA</span>
         </a>
     </div>
 </div>
 
-{# ─── Banner informativo: Gestión externa ─── #}
-<div class="alert alert-light border d-flex align-items-start gap-2 mb-3 mb-md-4 py-2.5 px-3 rounded-3" style="background:#F0FDF4; border-color:#BBF7D0 !important; max-width: 100%; word-break: break-word;">
-    <i class="bi bi-check-circle-fill text-success fs-5 flex-shrink-0 mt-0.5" aria-hidden="true"></i>
-    <div class="small text-success-emphasis" style="line-height: 1.45; min-width: 0;">
-        <strong>Filtro de Gestión Externa activo:</strong> En este apartado únicamente se muestran y exportan los cobros correspondientes a clientes con <em>"Gestión externa"</em> habilitada. Los clientes no marcados quedan excluidos de esta sección y de las remesas SEPA.
+{# ─── Banner informativo claro: columnas exportadas y exclusión ─── #}
+<div class="alert alert-light border d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-2 mb-3 mb-md-4 py-2.5 px-3 rounded-3"
+     style="background:#F0FDF4; border-color:#BBF7D0 !important;">
+    <div class="d-flex align-items-start gap-2 small text-success-emphasis" style="line-height: 1.45; min-width: 0;">
+        <i class="bi bi-shield-check text-success fs-5 flex-shrink-0 mt-0.5" aria-hidden="true"></i>
+        <div>
+            <strong>Exportación limpia (5 columnas):</strong> El CSV exporta únicamente
+            <em>Nombre, Apellidos, DNI, Fecha de cobro e Importe</em> de clientes facturables.
+            Pulsa el botón <span class="badge bg-success-subtle text-success border border-success-subtle">Exportar</span> en cualquier cobro para excluirlo al instante.
+        </div>
     </div>
+    <span class="badge rounded-pill flex-shrink-0 bg-danger-subtle text-danger border border-danger-subtle"
+          id="excludedSummaryBadge"
+          style="{% if excludedCount == 0 %}display:none;{% endif %} font-size:0.75rem; padding:0.35rem 0.7rem;">
+        <i class="bi bi-eye-slash me-1"></i><span id="excludedCountNum">{{ excludedCount }}</span> <span id="excludedWord">{{ excludedCount == 1 ? 'excluido' : 'excluidos' }}</span>
+    </span>
 </div>
 
 {# ─── Resumen / Stat Cards ─── #}
@@ -205,19 +294,22 @@
                 <i class="bi bi-currency-euro" aria-hidden="true"></i>
             </div>
             <div class="min-w-0 flex-grow-1" style="min-width:0;">
-                <div class="stat-card-value text-truncate">{{ totalAmount|number_format(2, ',', '.') }}&nbsp;€</div>
-                <div class="stat-card-label">Total facturado</div>
+                <div class="stat-card-value text-truncate" id="statExportableAmount">{{ exportableAmount|number_format(2, ',', '.') }}&nbsp;€</div>
+                <div class="stat-card-label">Total a exportar</div>
             </div>
         </div>
     </div>
     <div class="col-6 col-xl-3">
         <div class="stat-card">
             <div class="stat-card-icon primary">
-                <i class="bi bi-receipt" aria-hidden="true"></i>
+                <i class="bi bi-check2-square" aria-hidden="true"></i>
             </div>
             <div class="min-w-0 flex-grow-1" style="min-width:0;">
-                <div class="stat-card-value text-truncate">{{ totalItems }}</div>
-                <div class="stat-card-label">{{ recordsWithIban }} con IBAN (SEPA)</div>
+                <div class="stat-card-value text-truncate">
+                    <span id="statExportableCount">{{ exportableCount }}</span>
+                    <span class="text-muted fw-normal" style="font-size:0.8em;">/ {{ totalItems }}</span>
+                </div>
+                <div class="stat-card-label" id="statIbanSub">{{ recordsWithIban }} con IBAN activo</div>
             </div>
         </div>
     </div>
@@ -228,7 +320,7 @@
             </div>
             <div class="min-w-0 flex-grow-1" style="min-width:0;">
                 <div class="stat-card-value text-truncate">{{ distinctClientsCount }}</div>
-                <div class="stat-card-label">Clientes facturables</div>
+                <div class="stat-card-label">Socios distintos</div>
             </div>
         </div>
     </div>
@@ -238,24 +330,24 @@
                 <i class="bi bi-graph-up" aria-hidden="true"></i>
             </div>
             <div class="min-w-0 flex-grow-1" style="min-width:0;">
-                <div class="stat-card-value text-truncate">{{ averageAmount|number_format(2, ',', '.') }}&nbsp;€</div>
-                <div class="stat-card-label">Cuota media</div>
+                <div class="stat-card-value text-truncate" id="statAverageAmount">{{ averageAmount|number_format(2, ',', '.') }}&nbsp;€</div>
+                <div class="stat-card-label">Media exportable</div>
             </div>
         </div>
     </div>
 </div>
 
-{# ─── Formulario de filtros ─── #}
+{# ─── Formulario de filtros con accesos rápidos de mes ─── #}
 <div class="card mb-3 mb-md-4">
-    <div class="card-body p-2.5 p-sm-3 p-md-4">
-        <form method="get" action="{{ path('app_billing_index') }}" role="search" aria-label="Filtrar facturación">
+    <div class="card-body p-3 p-md-4">
+        <form method="get" action="{{ path('app_billing_index') }}" id="billingFilterForm" role="search" aria-label="Filtrar facturación">
             <div class="row g-2 g-md-3 align-items-end">
-                <div class="col-12 col-sm-6 col-md-3">
+                <div class="col-6 col-md-3">
                     <label class="form-label small fw-semibold text-muted mb-1" for="start_date">Fecha desde</label>
                     <input type="date" id="start_date" name="start_date" class="form-control form-control-sm"
                            value="{{ startDate }}" required>
                 </div>
-                <div class="col-12 col-sm-6 col-md-3">
+                <div class="col-6 col-md-3">
                     <label class="form-label small fw-semibold text-muted mb-1" for="end_date">Fecha hasta</label>
                     <input type="date" id="end_date" name="end_date" class="form-control form-control-sm"
                            value="{{ endDate }}" required>
@@ -268,7 +360,7 @@
                                placeholder="Nombre, DNI, teléfono o #ID..." value="{{ search }}" autocomplete="off">
                     </div>
                 </div>
-                <div class="col-4 col-sm-4 col-md-1">
+                <div class="col-4 col-md-1">
                     <label class="form-label small fw-semibold text-muted mb-1" for="perPage">Filas</label>
                     <select id="perPage" name="perPage" class="form-select form-select-sm">
                         <option value="25" {% if perPage == 25 %}selected{% endif %}>25</option>
@@ -277,7 +369,7 @@
                         <option value="200" {% if perPage == 200 %}selected{% endif %}>200</option>
                     </select>
                 </div>
-                <div class="col-8 col-sm-8 col-md-2 d-flex gap-2">
+                <div class="col-8 col-md-2 d-flex gap-2">
                     <button class="btn btn-sm btn-primary flex-grow-1" type="submit">
                         <i class="bi bi-funnel me-1" aria-hidden="true"></i>Filtrar
                     </button>
@@ -285,6 +377,12 @@
                         <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
                     </a>
                 </div>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-2.5 pt-2 border-top" style="border-color:#F1F5F9 !important;">
+                <span class="small text-muted fw-semibold"><i class="bi bi-calendar-range me-1"></i>Periodo rápido:</span>
+                <button type="button" class="btn btn-outline-secondary quick-period-btn js-quick-period" data-range="this_month">Este mes</button>
+                <button type="button" class="btn btn-outline-secondary quick-period-btn js-quick-period" data-range="last_month">Mes pasado</button>
+                <button type="button" class="btn btn-outline-secondary quick-period-btn js-quick-period" data-range="last_30">Últimos 30 días</button>
             </div>
         </form>
     </div>
@@ -306,21 +404,20 @@
             <table class="table table-hover mb-0 align-middle">
                 <thead>
                     <tr>
-                        <th style="width: 70px;"># ID</th>
+                        <th style="width: 72px;"># ID</th>
                         <th>Cliente</th>
                         <th>DNI / NIF</th>
-                        <th>Teléfono</th>
                         <th>Fecha Cobro</th>
                         <th>Concepto / Tarifa</th>
-                        <th>Periodo</th>
                         <th class="text-end">Importe</th>
-                        <th class="text-center">Gestión</th>
-                        <th class="text-end" style="width: 80px;">Acciones</th>
+                        <th class="text-center" style="width: 140px;">En exportación</th>
+                        <th class="text-end" style="width: 70px;">Ficha</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for item in items %}
-                        <tr>
+                        {% set included = item.record.includeInExport %}
+                        <tr data-record-id="{{ item.record.id }}" class="{% if not included %}is-export-excluded{% endif %}">
                             <td class="fw-semibold text-muted">#{{ item.client.effectiveClientNumber }}</td>
                             <td>
                                 <div class="d-flex align-items-center gap-2">
@@ -328,11 +425,11 @@
                                         {{ (item.clientName|first ~ item.clientSurname|first)|upper }}
                                     </div>
                                     <div style="min-width:0;">
-                                        <div class="fw-semibold text-dark text-truncate" style="max-width: 180px;">
+                                        <div class="fw-semibold text-dark text-truncate" style="max-width: 210px;">
                                             {{ item.clientName }} {{ item.clientSurname }}
                                         </div>
-                                        <div class="small text-muted text-truncate" style="max-width: 180px;">
-                                            {{ item.client.locality ?: 'Sin localidad' }}
+                                        <div class="small text-muted text-truncate" style="max-width: 210px;">
+                                            {{ item.clientPhone ?: (item.client.locality ?: '—') }}
                                         </div>
                                     </div>
                                 </div>
@@ -340,35 +437,19 @@
                             <td>
                                 <span class="font-monospace text-secondary">{{ item.clientIdNumber ?: '—' }}</span>
                                 {% if item.clientIban %}
-                                    <div class="small font-monospace text-success text-truncate" style="font-size:0.75rem;max-width:140px;" title="{{ item.clientIban }}">
-                                        <i class="bi bi-bank me-1"></i>{{ item.clientIban }}
-                                    </div>
-                                {% else %}
-                                    <div class="small text-warning" style="font-size:0.72rem;">
-                                        <i class="bi bi-exclamation-circle me-1"></i>Sin IBAN
+                                    <div class="small font-monospace text-success text-truncate" style="font-size:0.72rem;max-width:140px;" title="{{ item.clientIban }}">
+                                        <i class="bi bi-bank me-1"></i>IBAN OK
                                     </div>
                                 {% endif %}
                             </td>
                             <td>
-                                <span class="small text-secondary">{{ item.clientPhone ?: '—' }}</span>
-                            </td>
-                            <td>
-                                <span class="small text-nowrap">
+                                <span class="small text-nowrap fw-medium">
                                     {{ item.record.billingDate ? item.record.billingDate|date('d/m/Y') : '—' }}
                                 </span>
                             </td>
                             <td>
-                                <span class="badge bg-light text-dark border text-truncate" style="max-width:160px;" title="{{ item.record.description ?: (item.record.subscription ? item.record.subscription.subscriptionType.name : 'Cuota gimnasio') }}">
+                                <span class="badge bg-light text-dark border text-truncate" style="max-width:190px;" title="{{ item.record.description ?: (item.record.subscription ? item.record.subscription.subscriptionType.name : 'Cuota gimnasio') }}">
                                     {{ item.record.description ?: (item.record.subscription ? item.record.subscription.subscriptionType.name : 'Cuota gimnasio') }}
-                                </span>
-                            </td>
-                            <td>
-                                <span class="small text-muted text-nowrap">
-                                    {% if item.record.periodStart and item.record.periodEnd %}
-                                        {{ item.record.periodStart|date('d/m') }} - {{ item.record.periodEnd|date('d/m/Y') }}
-                                    {% else %}
-                                        —
-                                    {% endif %}
                                 </span>
                             </td>
                             <td class="text-end">
@@ -376,12 +457,21 @@
                                     {{ item.amount|number_format(2, ',', '.') }}&nbsp;€
                                 </span>
                             </td>
-                            <td class="text-center">
-                                <span class="badge-external">
-                                    <i class="bi bi-check-circle-fill" aria-hidden="true"></i>Externa
-                                </span>
+                            <td class="text-center export-toggle-cell">
+                                <button type="button"
+                                        role="switch"
+                                        aria-checked="{{ included ? 'true' : 'false' }}"
+                                        class="btn-export-toggle js-export-toggle {% if not included %}is-excluded{% endif %}"
+                                        data-id="{{ item.record.id }}"
+                                        data-amount="{{ item.amount }}"
+                                        data-has-iban="{{ item.clientIban ? '1' : '0' }}"
+                                        data-url="{{ path('app_billing_toggle_export', {'id': item.record.id}) }}"
+                                        title="{{ included ? 'Activo para exportar. Pulsa para excluir.' : 'Excluido de exportación. Pulsa para incluir.' }}">
+                                    <span class="toggle-dot" aria-hidden="true"></span>
+                                    <span class="toggle-label">{{ included ? 'Exportar' : 'Excluido' }}</span>
+                                </button>
                             </td>
-                            <td class="text-end">
+                            <td class="text-end actions-cell">
                                 <a href="{{ path('app_client_show', {'id': item.client.id}) }}"
                                    class="btn btn-sm btn-outline-secondary btn-icon"
                                    title="Ver ficha del cliente">
@@ -407,35 +497,34 @@
         </div>
 
         {% for item in items %}
-            <div class="billing-record-card">
+            {% set included = item.record.includeInExport %}
+            <div class="billing-record-card {% if not included %}is-export-excluded{% endif %}" data-record-id="{{ item.record.id }}">
                 {# Fila superior: Avatar + Nombre + Importe #}
-                <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+                <div class="d-flex align-items-start justify-content-between gap-2 mb-2 card-exportable-dim">
                     <div class="d-flex align-items-center gap-2" style="min-width: 0;">
                         <div class="client-avatar-sm">
                             {{ (item.clientName|first ~ item.clientSurname|first)|upper }}
                         </div>
                         <div style="min-width: 0;">
                             <a href="{{ path('app_client_show', {'id': item.client.id}) }}" class="text-decoration-none">
-                                <div class="fw-bold text-dark text-truncate" style="font-size: 0.9rem;">
+                                <div class="fw-bold text-dark text-truncate" style="font-size: 0.92rem;">
                                     {{ item.clientName }} {{ item.clientSurname }}
                                 </div>
                             </a>
                             <div class="small text-muted text-truncate" style="font-size: 0.78rem;">
-                                #{{ item.client.effectiveClientNumber }}{% if item.client.locality %} · {{ item.client.locality }}{% endif %}
+                                #{{ item.client.effectiveClientNumber }}
+                                {% if item.clientIdNumber %} · <span class="font-monospace">{{ item.clientIdNumber }}</span>{% endif %}
                             </div>
                         </div>
                     </div>
                     <div class="text-end flex-shrink-0">
                         <div class="amount-highlight fs-6">{{ item.amount|number_format(2, ',', '.') }}&nbsp;€</div>
-                        <span class="badge-external" style="font-size: 0.65rem; padding: 0.15rem 0.45rem;">
-                            <i class="bi bi-check-circle-fill" aria-hidden="true"></i>Externa
-                        </span>
                     </div>
                 </div>
 
                 {# Fila intermedia: Concepto / Tarifa + Fecha #}
-                <div class="d-flex align-items-center justify-content-between py-1.5 px-2 my-2 rounded-2 bg-light border small flex-wrap gap-1">
-                    <div class="text-truncate" style="max-width: 65%;">
+                <div class="d-flex align-items-center justify-content-between py-1.5 px-2 my-2 rounded-2 bg-light border small flex-wrap gap-1 card-exportable-dim">
+                    <div class="text-truncate" style="max-width: 66%;">
                         <i class="bi bi-receipt text-primary me-1" aria-hidden="true"></i>
                         <span class="fw-semibold text-dark text-truncate">
                             {{ item.record.description ?: (item.record.subscription ? item.record.subscription.subscriptionType.name : 'Cuota gimnasio') }}
@@ -447,25 +536,21 @@
                     </div>
                 </div>
 
-                {# Fila inferior: Datos fiscales / IBAN + Botón Ficha #}
+                {# Fila inferior: Botón Toggle Exportar + Ver ficha #}
                 <div class="d-flex align-items-center justify-content-between pt-1 gap-2">
-                    <div class="small text-muted" style="min-width: 0;">
-                        {% if item.clientIdNumber %}
-                            <span class="font-monospace text-secondary me-1.5" style="font-size: 0.78rem;">
-                                {{ item.clientIdNumber }}
-                            </span>
-                        {% endif %}
-                        {% if item.clientIban %}
-                            <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;" title="{{ item.clientIban }}">
-                                <i class="bi bi-bank me-1"></i>IBAN OK
-                            </span>
-                        {% else %}
-                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size: 0.7rem;">
-                                <i class="bi bi-exclamation-circle me-1"></i>Sin IBAN
-                            </span>
-                        {% endif %}
-                    </div>
-                    <a href="{{ path('app_client_show', {'id': item.client.id}) }}" class="btn btn-sm btn-outline-secondary py-1 px-2.5 flex-shrink-0" style="font-size: 0.78rem;">
+                    <button type="button"
+                            role="switch"
+                            aria-checked="{{ included ? 'true' : 'false' }}"
+                            class="btn-export-toggle js-export-toggle {% if not included %}is-excluded{% endif %}"
+                            data-id="{{ item.record.id }}"
+                            data-amount="{{ item.amount }}"
+                            data-has-iban="{{ item.clientIban ? '1' : '0' }}"
+                            data-url="{{ path('app_billing_toggle_export', {'id': item.record.id}) }}">
+                        <span class="toggle-dot" aria-hidden="true"></span>
+                        <span class="toggle-label">{{ included ? 'Exportar' : 'Excluido' }}</span>
+                    </button>
+
+                    <a href="{{ path('app_client_show', {'id': item.client.id}) }}" class="btn btn-sm btn-outline-secondary py-1.5 px-2.5 flex-shrink-0" style="font-size: 0.8rem;">
                         <i class="bi bi-eye me-1" aria-hidden="true"></i>Ver ficha
                     </a>
                 </div>
@@ -476,7 +561,6 @@
     {# ─── Paginación Responsive ─── #}
     {% if totalPages > 1 %}
         <nav aria-label="Paginación de facturación" class="mt-3 mt-md-4 mb-3">
-            {# Desktop pagination: visible on sm and up #}
             <ul class="pagination justify-content-center align-items-center mb-0 d-none d-sm-flex">
                 <li class="page-item {% if currentPage <= 1 %}disabled{% endif %}">
                     <a class="page-link"
@@ -529,7 +613,6 @@
                 </li>
             </ul>
 
-            {# Mobile pagination: compact buttons on xs #}
             <div class="d-flex d-sm-none align-items-center justify-content-between gap-2 px-1">
                 <a class="btn btn-sm btn-outline-secondary {% if currentPage <= 1 %}disabled{% endif %}"
                    href="{{ path('app_billing_index', {start_date: startDate, end_date: endDate, search: search, perPage: perPage, page: currentPage - 1}) }}"
@@ -573,4 +656,159 @@
     </div>
 {% endif %}
 
+<div class="billing-toast-container" id="billingToastContainer" aria-live="polite"></div>
+
+{% endblock %}
+
+{% block javascripts %}
+    {{ parent() }}
+    <script>
+    (function () {
+        const csrfToken = '{{ csrf_token("billing_export_toggle") }}';
+        let state = {
+            exportableCount: {{ exportableCount }},
+            excludedCount: {{ excludedCount }},
+            exportableAmount: {{ exportableAmount|number_format(2, '.', '') }},
+            recordsWithIban: {{ recordsWithIban }}
+        };
+
+        function formatEuro(val) {
+            return val.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '\u00A0€';
+        }
+
+        function showBillingToast(msg, ok = true) {
+            const box = document.getElementById('billingToastContainer');
+            if (!box) return;
+            const el = document.createElement('div');
+            el.className = 'billing-toast';
+            el.style.background = ok ? '#065F46' : '#991B1B';
+            el.style.color = '#FFFFFF';
+            el.innerHTML = `<i class="bi ${ok ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill'}"></i><span>${msg}</span>`;
+            box.appendChild(el);
+            setTimeout(() => el.remove(), 2600);
+        }
+
+        function updateSummaryUi() {
+            const amtEl = document.getElementById('statExportableAmount');
+            const cntEl = document.getElementById('statExportableCount');
+            const avgEl = document.getElementById('statAverageAmount');
+            const ibanEl = document.getElementById('statIbanSub');
+            const csvBadge = document.getElementById('exportCsvCountBadge');
+            const exBadge = document.getElementById('excludedSummaryBadge');
+            const exNum = document.getElementById('excludedCountNum');
+
+            if (amtEl) amtEl.textContent = formatEuro(Math.max(0, state.exportableAmount));
+            if (cntEl) cntEl.textContent = state.exportableCount;
+            if (avgEl) {
+                const avg = state.exportableCount > 0 ? (state.exportableAmount / state.exportableCount) : 0;
+                avgEl.textContent = formatEuro(Math.max(0, avg));
+            }
+            if (ibanEl) ibanEl.textContent = `${Math.max(0, state.recordsWithIban)} con IBAN activo`;
+            if (csvBadge) csvBadge.textContent = state.exportableCount;
+            const exWord = document.getElementById('excludedWord');
+            if (exBadge && exNum) {
+                exNum.textContent = state.excludedCount;
+                if (exWord) exWord.textContent = state.excludedCount === 1 ? 'excluido' : 'excluidos';
+                exBadge.style.display = state.excludedCount > 0 ? 'inline-flex' : 'none';
+            }
+        }
+
+        function syncRowUi(recordId, included) {
+            document.querySelectorAll(`[data-record-id="${recordId}"]`).forEach(container => {
+                container.classList.toggle('is-export-excluded', !included);
+            });
+            document.querySelectorAll(`.js-export-toggle[data-id="${recordId}"]`).forEach(btn => {
+                btn.classList.toggle('is-excluded', !included);
+                btn.setAttribute('aria-checked', included ? 'true' : 'false');
+                btn.title = included
+                    ? 'Activo para exportar. Pulsa para excluir.'
+                    : 'Excluido de exportación. Pulsa para incluir.';
+                const lbl = btn.querySelector('.toggle-label');
+                if (lbl) lbl.textContent = included ? 'Exportar' : 'Excluido';
+            });
+        }
+
+        document.addEventListener('click', async function (e) {
+            const btn = e.target.closest('.js-export-toggle');
+            if (!btn) return;
+
+            const recordId = btn.dataset.id;
+            const amount = parseFloat(btn.dataset.amount || '0');
+            const hasIban = btn.dataset.hasIban === '1';
+            const buttonsForId = document.querySelectorAll(`.js-export-toggle[data-id="${recordId}"]`);
+            buttonsForId.forEach(b => b.disabled = true);
+
+            try {
+                const res = await fetch(btn.dataset.url, {
+                    method: 'POST',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-Token': csrfToken
+                    }
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    showBillingToast(data.message || 'No se pudo cambiar el estado de exportación.', false);
+                    return;
+                }
+
+                const included = !!data.includeInExport;
+                syncRowUi(recordId, included);
+
+                if (included) {
+                    state.exportableCount++;
+                    state.excludedCount = Math.max(0, state.excludedCount - 1);
+                    state.exportableAmount += amount;
+                    if (hasIban) state.recordsWithIban++;
+                    showBillingToast('Incluido de nuevo en la exportación');
+                } else {
+                    state.exportableCount = Math.max(0, state.exportableCount - 1);
+                    state.excludedCount++;
+                    state.exportableAmount -= amount;
+                    if (hasIban) state.recordsWithIban = Math.max(0, state.recordsWithIban - 1);
+                    showBillingToast('Excluido: este cobro no se exportará');
+                }
+                updateSummaryUi();
+            } catch (err) {
+                console.error(err);
+                showBillingToast('Error de conexión al actualizar la exportación.', false);
+            } finally {
+                buttonsForId.forEach(b => b.disabled = false);
+            }
+        });
+
+        // Presets rápidos de fechas
+        function ymd(d) {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        document.querySelectorAll('.js-quick-period').forEach(btn => {
+            btn.addEventListener('click', function () {
+                const startInput = document.getElementById('start_date');
+                const endInput = document.getElementById('end_date');
+                const form = document.getElementById('billingFilterForm');
+                if (!startInput || !endInput || !form) return;
+
+                const now = new Date();
+                let s, e;
+                if (this.dataset.range === 'this_month') {
+                    s = new Date(now.getFullYear(), now.getMonth(), 1);
+                    e = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+                } else if (this.dataset.range === 'last_month') {
+                    s = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+                    e = new Date(now.getFullYear(), now.getMonth(), 0);
+                } else {
+                    s = new Date(now.getTime() - 29 * 86400000);
+                    e = now;
+                }
+                startInput.value = ymd(s);
+                endInput.value = ymd(e);
+                form.submit();
+            });
+        });
+    })();
+    </script>
 {% endblock %}
