@@ -260,10 +260,14 @@
             <span class="badge bg-white text-success rounded-pill ms-1" id="exportCsvCountBadge">{{ exportableCount }}</span>
         </a>
         <a href="{{ path('app_billing_export_sepa', {start_date: startDate, end_date: endDate, search: search}) }}"
-           class="btn btn-outline-primary fw-semibold d-inline-flex align-items-center gap-1.5"
-           title="Generar remesa bancaria XML SEPA ISO 20022 de los registros activos con IBAN">
-            <i class="bi bi-file-earmark-code" aria-hidden="true"></i>
+           class="btn {{ sepaReady|default(false) ? 'btn-outline-primary' : 'btn-outline-warning text-dark' }} fw-semibold d-inline-flex align-items-center gap-1.5"
+           id="btnExportSepa"
+           title="{{ sepaReady|default(false) ? 'Generar remesa bancaria XML SEPA ISO 20022 de los registros activos con IBAN' : 'Configura antes los datos fiscales e IBAN de la empresa en Mi Perfil' }}">
+            <i class="bi {{ sepaReady|default(false) ? 'bi-file-earmark-code' : 'bi-exclamation-triangle' }}" aria-hidden="true"></i>
             <span>Remesa SEPA</span>
+            {% if not sepaReady|default(false) %}
+                <span class="badge bg-warning text-dark rounded-pill ms-1">Pendiente</span>
+            {% endif %}
         </a>
     </div>
 </div>
@@ -285,6 +289,27 @@
         <i class="bi bi-eye-slash me-1"></i><span id="excludedCountNum">{{ excludedCount }}</span> <span id="excludedWord">{{ excludedCount == 1 ? 'excluido' : 'excluidos' }}</span>
     </span>
 </div>
+
+{% if not sepaReady|default(false) %}
+<div class="alert alert-warning border d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-2 mb-3 mb-md-4 py-2.5 px-3 rounded-3"
+     role="alert"
+     id="sepaConfigBanner">
+    <div class="d-flex align-items-start gap-2 small" style="line-height: 1.45; min-width: 0;">
+        <i class="bi bi-bank text-warning-emphasis fs-5 flex-shrink-0 mt-0.5" aria-hidden="true"></i>
+        <div>
+            <strong>Remesa SEPA pendiente de datos de la empresa:</strong>
+            para generar el XML bancario válido (<code>pain.008.001.02</code>) falta completar:
+            <strong>{{ sepaMissingFields|default([])|join(', ') }}</strong>.
+            La exportación <strong>CSV</strong> sigue funcionando con normalidad.
+        </div>
+    </div>
+    <a href="{{ path('profile_edit') }}"
+       class="btn btn-sm btn-warning fw-semibold text-dark flex-shrink-0 d-inline-flex align-items-center gap-1">
+        <i class="bi bi-building-gear" aria-hidden="true"></i>
+        <span>Configurar datos fiscales / IBAN</span>
+    </a>
+</div>
+{% endif %}
 
 {# ─── Resumen / Stat Cards ─── #}
 <div class="row g-2 g-md-3 mb-3 mb-md-4 billing-stat-row">

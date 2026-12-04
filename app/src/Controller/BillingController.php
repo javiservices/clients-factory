@@ -25,7 +25,8 @@ class BillingController extends AbstractController
     public function index(
         Request $request,
         EntityManagerInterface $em,
-        EncryptionService $encryptionService
+        EncryptionService $encryptionService,
+        SepaXmlService $sepaXmlService
     ): Response {
         [$startDate, $endDate, $startDateStr, $endDateStr, $search] = $this->resolveFilters($request);
 
@@ -71,6 +72,8 @@ class BillingController extends AbstractController
         $distinctClientsCount = count($uniqueClients);
         $averageAmount = $exportableCount > 0 ? ($exportableAmount / $exportableCount) : 0.0;
 
+        $sepaMissing = $this->getMissingSepaCompanyFields($em, $sepaXmlService);
+
         return $this->render('billing/index.html.twig', [
             'items'                => $pagedItems,
             'totalItems'           => $totalItems,
@@ -87,6 +90,8 @@ class BillingController extends AbstractController
             'currentPage'          => $currentPage,
             'totalPages'           => $totalPages,
             'perPage'              => $perPage,
+            'sepaReady'            => empty($sepaMissing),
+            'sepaMissingFields'    => $sepaMissing,
         ]);
     }
 
@@ -193,22 +198,36 @@ class BillingController extends AbstractController
         EntityManagerInterface $em,
         SepaXmlService $sepaXmlService
     ): Response {
-        try {
-            [$startDate, $endDate, $startDateStr, $endDateStr, $search] = $this->resolveFilters($request);
+        [$startDate, $endDate, $startDateStr, $endDateStr, $search] = $this->resolveFilters($request);
 
+        $missingFields = $this->getMissingSepaCompanyFields($em, $sepaXmlService);
+        if (!empty($missingFields)) {
+            $this->addFlash(
+                'warning',
+                'Antes de generar la remesa SEPA para el banco, configura en Mi Perfil: ' . implode(', ', $missingFields) . '.'
+            );
+            return $this->redirectToRoute('app_billing_index', [
+                'start_date' => $startDateStr,
+                'end_date'   => $endDateStr,
+                'search'     => $search,
+            ]);
+        }
+
+        try {
             $items = $this->fetchMatchingItems($em, $startDate, $endDate, $search, onlyExportable: true, ascending: true);
 
             /** @var User|null $currentUser */
-            $currentUser = $em->getRepository(User::class)->findOneBy([]);
+            $currentUser = $this->getCompanyUser($em);
 
             $creditor = [
-                'name' => $currentUser?->getCompanyName() ?: 'GIMNASIO SANTA MARIA',
-                'cif'  => $currentUser?->getTaxId() ?: 'B00000000',
-                'iban' => $currentUser?->getCompanyIban() ?: '',
-                'bic'  => $currentUser?->getCompanyBic() ?: 'NOTPROVIDED',
+                'name' => $currentUser->getCompanyName(),
+                'cif'  => $currentUser->getTaxId(),
+                'iban' => $currentUser->getCompanyIban(),
+                'bic'  => $currentUser->getCompanyBic() ?: '',
             ];
 
             $transactions = [];
+            $invalidIbanClients = [];
             foreach ($items as $item) {
                 /** @var BillingRecord $record */
                 $record = $item['record'];
@@ -220,6 +239,10 @@ class BillingController extends AbstractController
 
                 $iban = $item['clientIban'];
                 if (empty($iban)) {
+                    continue;
+                }
+                if (!$sepaXmlService->isValidIban($iban)) {
+                    $invalidIbanClients[] = '#' . $client->getEffectiveClientNumber();
                     continue;
                 }
 
@@ -236,9 +259,22 @@ class BillingController extends AbstractController
                     'client_id'    => $client->getId(),
                     'client_name'  => trim($item['clientName'] . ' ' . $item['clientSurname']),
                     'client_iban'  => $iban,
+                    'mandate_id'   => 'MANDATO-' . $client->getEffectiveClientNumber(),
                     'mandate_date' => $client->getStartDate() ?? $record->getBillingDate(),
                     'concept'      => $concept,
                 ];
+            }
+
+            if (empty($transactions)) {
+                $extra = !empty($invalidIbanClients)
+                    ? ' (IBAN inválido en: ' . implode(', ', array_slice($invalidIbanClients, 0, 5)) . ')'
+                    : '';
+                $this->addFlash('warning', 'No hay cobros activos con IBAN válido en este periodo para generar la remesa SEPA.' . $extra);
+                return $this->redirectToRoute('app_billing_index', [
+                    'start_date' => $startDateStr,
+                    'end_date'   => $endDateStr,
+                    'search'     => $search,
+                ]);
             }
 
             $xml = $sepaXmlService->generateDirectDebitXml($creditor, $transactions);
@@ -251,8 +287,43 @@ class BillingController extends AbstractController
 
             return $response;
         } catch (\Throwable $e) {
-            return new Response('ERROR: ' . $e->getMessage() . "\n" . $e->getTraceAsString(), 500, ['Content-Type' => 'text/plain']);
+            $this->addFlash('error', 'No se pudo generar la remesa SEPA: ' . $e->getMessage());
+            return $this->redirectToRoute('app_billing_index', [
+                'start_date' => $startDateStr,
+                'end_date'   => $endDateStr,
+                'search'     => $search,
+            ]);
         }
+    }
+
+    private function getCompanyUser(EntityManagerInterface $em): ?User
+    {
+        $user = $this->getUser();
+        if ($user instanceof User) {
+            return $user;
+        }
+
+        return $em->getRepository(User::class)->findOneBy([]);
+    }
+
+    /**
+     * @return string[]
+     */
+    private function getMissingSepaCompanyFields(EntityManagerInterface $em, SepaXmlService $sepaXmlService): array
+    {
+        $user = $this->getCompanyUser($em);
+        $missing = [];
+        if (!$user || trim((string) $user->getCompanyName()) === '') {
+            $missing[] = 'Razón Social';
+        }
+        if (!$user || trim((string) $user->getTaxId()) === '') {
+            $missing[] = 'NIF / CIF';
+        }
+        if (!$user || !$sepaXmlService->isValidIban($user->getCompanyIban())) {
+            $missing[] = 'IBAN válido de la empresa';
+        }
+
+        return $missing;
     }
 
     /**
