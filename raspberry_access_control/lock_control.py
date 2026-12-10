@@ -1,6 +1,6 @@
 # lock_control.py
 # Control de la cerradura / torno con verificación eléctrica (readback) y log persistente.
-# Por defecto usa GPIO 17 (pin físico 11); puede cambiarse mediante RELAY_GPIO_PIN o relay_pin.conf.
+# Por defecto usa GPIO 24 (pin físico 18); puede cambiarse mediante RELAY_GPIO_PIN o relay_pin.conf.
 
 import logging
 from logging.handlers import RotatingFileHandler
@@ -39,7 +39,7 @@ def _get_relay_logger() -> logging.Logger:
     return logger
 
 
-def _resolve_relay_pin(default_pin: int = 17) -> int:
+def _resolve_relay_pin(default_pin: int = 24) -> int:
     env_pin = os.environ.get("RELAY_GPIO_PIN", "").strip()
     if env_pin.isdigit():
         return int(env_pin)
@@ -57,7 +57,7 @@ def _resolve_relay_pin(default_pin: int = 17) -> int:
 class LockControl:
     def __init__(self, pin: int | None = None):
         self.log = _get_relay_logger()
-        self.pin = _resolve_relay_pin(17) if pin is None else pin
+        self.pin = _resolve_relay_pin(24) if pin is None else pin
         self.physical_pin = BCM_TO_PHYSICAL.get(self.pin, "?")
         self._io_lock = threading.Lock()
         self._close_timer: threading.Timer | None = None
