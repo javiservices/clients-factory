@@ -1,0 +1,7 @@
+[Unit]
+Description=Santamaria Gym Wi-Fi Soft Watchdog
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/home/jsaenz/raspberry_access_control/wifi_watchdog.sh

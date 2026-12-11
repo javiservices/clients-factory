@@ -1,0 +1,32 @@
+[Unit]
+Description=Santamaria Gym Access Control Kiosk (Cage + PyQt5)
+After=systemd-user-sessions.service plymouth-quit-wait.service network.target
+Wants=network.target
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+User=jsaenz
+Group=jsaenz
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+UtmpIdentifier=tty1
+UtmpMode=user
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=QT_QPA_PLATFORM=wayland
+Environment=QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+Environment=WLR_LIBINPUT_NO_DEVICES=1
+ExecStartPre=+/bin/sh -c "rm -f /tmp/access_debug.log && mkdir -p /run/user/1000 && chown jsaenz:jsaenz /run/user/1000 && chmod 0700 /run/user/1000"
+ExecStartPre=+/usr/bin/chvt 1
+ExecStart=/usr/bin/cage -s -- /home/jsaenz/raspberry_access_control/run_kiosk.sh
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

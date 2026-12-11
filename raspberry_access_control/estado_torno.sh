@@ -1,0 +1,22 @@
+#!/bin/bash
+# Resumen rápido de salud del torno Santamaría Gym (ejecutar por SSH)
+
+echo "============================================================"
+echo "  ESTADO DEL TORNO — SANTAMARÍA GYM ($(date '+%Y-%m-%d %H:%M:%S'))"
+echo "============================================================"
+echo "Servicio Kiosko : $(systemctl is-active santamaria-kiosk 2>/dev/null || echo 'no instalado')"
+echo "Watchdog        : $(systemctl show -p RuntimeWatchdogUSec --value 2>/dev/null || echo '?')"
+echo "Uptime          : $(uptime -p)"
+echo "Temperatura     : $(vcgencmd measure_temp 2>/dev/null || echo '?')"
+echo "Voltaje core    : $(vcgencmd measure_volts core 2>/dev/null || echo '?')"
+echo "Throttled       : $(vcgencmd get_throttled 2>/dev/null || echo '?')"
+echo "Wi-Fi / IP      : $(ip -4 addr show wlan0 2>/dev/null | awk '/inet /{print $2}' | tr '\n' ' ')"
+echo "Memoria libre   : $(free -h | awk '/^Mem:/{print $7 " disp / " $2 " total"}')"
+echo "Pin relé activo : GPIO $(cat /home/jsaenz/raspberry_access_control/relay_pin.conf 2>/dev/null || echo '24')"
+echo "------------------------------------------------------------"
+echo "Últimos eventos del RELÉ (relay_diagnostic.log):"
+tail -n 6 /home/jsaenz/raspberry_access_control/relay_diagnostic.log 2>/dev/null || echo "  (sin registros)"
+echo "------------------------------------------------------------"
+echo "Últimos eventos de ACCESO (/tmp/access_debug.log):"
+tail -n 8 /tmp/access_debug.log 2>/dev/null || echo "  (sin registros)"
+echo "============================================================"
