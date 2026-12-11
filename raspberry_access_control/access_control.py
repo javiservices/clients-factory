@@ -490,8 +490,17 @@ class AccessControl:
                 pass
             time.sleep(0.8)
 
+    @staticmethod
+    def _read_cpu_temp_c() -> float:
+        """Lee la temperatura de la CPU desde sysfs sin lanzar subprocesos."""
+        try:
+            with open("/sys/class/thermal/thermal_zone0/temp", "r", encoding="utf-8") as f:
+                return int(f.read().strip()) / 1000.0
+        except Exception:
+            return -1.0
+
     def _diagnostic_loop(self):
-        """Verifica periódicamente conectividad a Internet, API, lector RFID y tamaño de caché."""
+        """Verifica periódicamente conectividad, API, lector RFID, relé y temperatura CPU."""
         time.sleep(1.0)
         while self.running:
             net_ok = self._has_internet(timeout=1.5)
@@ -513,11 +522,16 @@ class AccessControl:
                 and (os.path.exists("/dev/spidev0.0") or os.path.exists("/dev/spidev0.1"))
             )
 
+            relay_ok = bool(getattr(self.lock, "last_ok", True))
+            temp_c = self._read_cpu_temp_c()
+
             with self._cache_lock:
                 cache_count = len(self._cards_by_code)
 
             try:
-                self.display.update_diagnostics(net_ok, api_ok, hw_ok, cache_count)
+                self.display.update_diagnostics(
+                    net_ok, api_ok, hw_ok, cache_count, relay_ok=relay_ok, temp_c=temp_c
+                )
             except Exception as e:
                 logging.debug(f"Error actualizando diagnósticos en GUI: {e}")
 

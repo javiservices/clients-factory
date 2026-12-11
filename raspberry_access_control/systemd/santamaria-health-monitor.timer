@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Santamaria Gym Health Monitor every hour
+
+[Timer]
+OnBootSec=3min
+OnCalendar=hourly
+AccuracySec=1min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

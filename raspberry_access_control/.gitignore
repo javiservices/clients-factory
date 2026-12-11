@@ -3,5 +3,8 @@ __pycache__/
 *.pyc
 *.pyo
 *.log
+*.env
+telegram.env
+relay_pin.conf
 offline_*.json
 photo_cache/

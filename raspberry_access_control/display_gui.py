@@ -128,7 +128,7 @@ class _Bridge(QObject):
     sig_denied        = pyqtSignal(str, str, str)
     sig_error         = pyqtSignal(str, str)
     sig_idle          = pyqtSignal()
-    sig_diag          = pyqtSignal(bool, bool, bool, int)
+    sig_diag          = pyqtSignal(bool, bool, bool, bool, float)
     sig_cache         = pyqtSignal(int)
 
 
@@ -1348,17 +1348,28 @@ class _MainWindow(QMainWindow):
         w.setAutoFillBackground(True)
 
         hbox = QHBoxLayout(w)
-        hbox.setContentsMargins(16, 0, 16, 0)
-        hbox.setSpacing(10)
+        hbox.setContentsMargins(14, 0, 14, 0)
+        hbox.setSpacing(14)
 
-        lbl_left = QLabel("◆ Santamaría Gym · Acceso de Socios")
-        lbl_left.setFont(_make_font(8.6, bold=True))
-        _set_label_color(lbl_left, _C["gray"])
-        hbox.addWidget(lbl_left)
+        self._dot_net   = QLabel("● Red: OK")
+        self._dot_api   = QLabel("● Servidor: OK")
+        self._dot_hw    = QLabel("● RFID: OK")
+        self._dot_relay = QLabel("● Relé: OK")
+        self._dot_temp  = QLabel("● Temp: —")
+
+        diag_font = _make_font(8.6, bold=True)
+        for dot in (self._dot_net, self._dot_api, self._dot_hw, self._dot_relay):
+            dot.setFont(diag_font)
+            _set_label_color(dot, _C["green_lt"])
+            hbox.addWidget(dot)
+
+        self._dot_temp.setFont(diag_font)
+        _set_label_color(self._dot_temp, _C["cyan_bright"])
+        hbox.addWidget(self._dot_temp)
 
         hbox.addStretch()
 
-        lbl_brand_foot = QLabel("Entrada Principal")
+        lbl_brand_foot = QLabel("Santamaría Gym")
         lbl_brand_foot.setFont(_make_font(8.5, bold=False))
         _set_label_color(lbl_brand_foot, _C["muted"])
         hbox.addWidget(lbl_brand_foot)
@@ -1513,14 +1524,35 @@ class _MainWindow(QMainWindow):
         self._detail_pill.set_detail("Por favor, consulta en recepción", _C["amber"])
         self._reset_timer.start(4000)
 
-    @pyqtSlot(bool, bool, bool, int)
-    def _on_diag(self, net_ok: bool, api_ok: bool, hw_ok: bool, cache_count: int):
-        # Diagnósticos internos mantenidos solo en logs/SSH; no se muestran en la pantalla pública.
-        pass
+    @pyqtSlot(bool, bool, bool, bool, float)
+    def _on_diag(self, net_ok: bool, api_ok: bool, hw_ok: bool, relay_ok: bool, temp_c: float):
+        self._dot_net.setText(f"● Red: {'OK' if net_ok else 'OFFLINE'}")
+        _set_label_color(self._dot_net, _C["green_lt"] if net_ok else _C["red"])
+
+        self._dot_api.setText(f"● Servidor: {'OK' if api_ok else 'CAÍDO'}")
+        _set_label_color(self._dot_api, _C["green_lt"] if api_ok else _C["amber"])
+
+        self._dot_hw.setText(f"● RFID: {'OK' if hw_ok else 'ERROR'}")
+        _set_label_color(self._dot_hw, _C["green_lt"] if hw_ok else _C["red"])
+
+        self._dot_relay.setText(f"● Relé: {'OK' if relay_ok else 'ERROR'}")
+        _set_label_color(self._dot_relay, _C["green_lt"] if relay_ok else _C["red"])
+
+        if temp_c >= 0:
+            self._dot_temp.setText(f"● Temp: {temp_c:.1f}°C")
+            if temp_c >= 75.0:
+                _set_label_color(self._dot_temp, _C["red"])
+            elif temp_c >= 65.0:
+                _set_label_color(self._dot_temp, _C["amber"])
+            else:
+                _set_label_color(self._dot_temp, _C["green_lt"])
+        else:
+            self._dot_temp.setText("● Temp: —")
+            _set_label_color(self._dot_temp, _C["gray"])
 
     @pyqtSlot(int)
     def _on_cache(self, cache_count: int):
-        # El conteo de socios en caché es dato interno; no se muestra en la pantalla pública.
+        # El conteo de socios es información interna; no se muestra en pantalla.
         pass
 
     # ── Reloj y Frases ────────────────────────────────────────────────────────
@@ -1589,8 +1621,22 @@ class DisplayGUI:
     def show_server_checking(self):
         pass
 
-    def update_diagnostics(self, net_ok: bool, api_ok: bool, hw_ok: bool, cache_count: int = -1):
-        self._bridge.sig_diag.emit(bool(net_ok), bool(api_ok), bool(hw_ok), int(cache_count))
+    def update_diagnostics(
+        self,
+        net_ok: bool,
+        api_ok: bool,
+        hw_ok: bool,
+        cache_count: int = -1,
+        relay_ok: bool = True,
+        temp_c: float = -1.0,
+    ):
+        self._bridge.sig_diag.emit(
+            bool(net_ok),
+            bool(api_ok),
+            bool(hw_ok),
+            bool(relay_ok),
+            float(temp_c),
+        )
 
     def update_cache_count(self, cache_count: int):
         self._bridge.sig_cache.emit(int(cache_count))

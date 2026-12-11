@@ -59,6 +59,8 @@ class LockControl:
         self.log = _get_relay_logger()
         self.pin = _resolve_relay_pin(24) if pin is None else pin
         self.physical_pin = BCM_TO_PHYSICAL.get(self.pin, "?")
+        self.last_ok = True
+        self._last_alert_ts = 0.0
         self._io_lock = threading.Lock()
         self._close_timer: threading.Timer | None = None
 
@@ -95,16 +97,24 @@ class LockControl:
             readback = GPIO.input(self.pin)
 
             if readback == 1:
+                self.last_ok = True
                 self.log.info(
                     f"🔓 [RELÉ OK] GPIO {self.pin} (pin físico {self.physical_pin}) -> "
                     f"HIGH verificado eléctricamente (readback=1) | Duración={duration:.1f}s"
                 )
             else:
+                self.last_ok = False
                 self.log.error(
                     f"❌ [RELÉ FALLO ELÉCTRICO] GPIO {self.pin} (pin físico {self.physical_pin}) "
                     f"ordenado en HIGH (3.3V) pero lectura física real=0 (LOW). "
                     f"Pin GPIO dañado/quemado o cortocircuito a GND en cable/módulo relé."
                 )
+                now = time.time()
+                if now - self._last_alert_ts >= 300:
+                    self._last_alert_ts = now
+                    threading.Thread(
+                        target=self._send_instant_relay_alert, daemon=True
+                    ).start()
 
             self._close_timer = threading.Timer(duration, self._close_lock)
             self._close_timer.daemon = True
@@ -133,3 +143,19 @@ class LockControl:
             GPIO.output(self.pin, GPIO.LOW)
             GPIO.setup(self.pin, GPIO.IN)
             self.log.info(f"[RELÉ CLEANUP] GPIO {self.pin} dejado en reposo seguro (IN).")
+
+    def _send_instant_relay_alert(self):
+        try:
+            from telegram_notifier import send_telegram_message
+            msg = (
+                "🚨 <b>ALERTA INMEDIATA — FALLO ELÉCTRICO EN EL RELÉ</b>\n"
+                "━━━━━━━━━━━━━━━━━━━━━━\n"
+                f"• <b>Pin afectado:</b> GPIO {self.pin} (pin físico {self.physical_pin})\n"
+                "• <b>Detalle:</b> Se ordenó abrir el torno (HIGH 3.3V) pero la lectura física real fue <code>0 (LOW)</code>.\n"
+                "• <b>Posible causa:</b> Cortocircuito a GND en cable/relé o pin GPIO dañado.\n\n"
+                "🛠️ Revisa el torno o entra por SSH y ejecuta:\n"
+                "<code>~/raspberry_access_control/estado_torno.sh</code>"
+            )
+            send_telegram_message(msg)
+        except Exception as exc:
+            self.log.warning(f"[RELÉ] No se pudo enviar alerta inmediata a Telegram: {exc}")

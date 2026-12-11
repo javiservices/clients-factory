@@ -1,0 +1,10 @@
+[Unit]
+Description=Santamaria Gym Hourly Health Monitor (Telegram Alerts)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=jsaenz
+Group=jsaenz
+WorkingDirectory=/home/jsaenz/raspberry_access_control
+ExecStart=/home/jsaenz/raspberry_access_control/venv/bin/python /home/jsaenz/raspberry_access_control/health_monitor.py
