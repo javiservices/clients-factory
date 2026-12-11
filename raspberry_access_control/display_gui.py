@@ -1349,26 +1349,16 @@ class _MainWindow(QMainWindow):
 
         hbox = QHBoxLayout(w)
         hbox.setContentsMargins(16, 0, 16, 0)
-        hbox.setSpacing(15)
+        hbox.setSpacing(10)
 
-        self._dot_net   = QLabel("● Red: OK")
-        self._dot_api   = QLabel("● Servidor: OK")
-        self._dot_hw    = QLabel("● Lector RFID: OK")
-        self._dot_cache = QLabel("● Caché: —")
-
-        diag_font = _make_font(8.6, bold=True)
-        for dot in (self._dot_net, self._dot_api, self._dot_hw):
-            dot.setFont(diag_font)
-            _set_label_color(dot, _C["green_lt"])
-            hbox.addWidget(dot)
-
-        self._dot_cache.setFont(_make_font(8.5, bold=False))
-        _set_label_color(self._dot_cache, _C["gray"])
-        hbox.addWidget(self._dot_cache)
+        lbl_left = QLabel("◆ Santamaría Gym · Acceso de Socios")
+        lbl_left.setFont(_make_font(8.6, bold=True))
+        _set_label_color(lbl_left, _C["gray"])
+        hbox.addWidget(lbl_left)
 
         hbox.addStretch()
 
-        lbl_brand_foot = QLabel("Santamaría Gym · Acceso Torno")
+        lbl_brand_foot = QLabel("Entrada Principal")
         lbl_brand_foot.setFont(_make_font(8.5, bold=False))
         _set_label_color(lbl_brand_foot, _C["muted"])
         hbox.addWidget(lbl_brand_foot)
@@ -1520,28 +1510,18 @@ class _MainWindow(QMainWindow):
         _set_label_color(self._lbl_sub, _C["white"])
 
         self._detail_pill.setFixedWidth(522)
-        self._detail_pill.set_detail("Revisa el WiFi o consulta en recepción", _C["amber"])
+        self._detail_pill.set_detail("Por favor, consulta en recepción", _C["amber"])
         self._reset_timer.start(4000)
 
     @pyqtSlot(bool, bool, bool, int)
     def _on_diag(self, net_ok: bool, api_ok: bool, hw_ok: bool, cache_count: int):
-        self._dot_net.setText(f"● Red: {'OK' if net_ok else 'OFFLINE'}")
-        _set_label_color(self._dot_net, _C["green_lt"] if net_ok else _C["red"])
-
-        self._dot_api.setText(f"● Servidor: {'OK' if api_ok else 'CAÍDO'}")
-        _set_label_color(self._dot_api, _C["green_lt"] if api_ok else _C["amber"])
-
-        self._dot_hw.setText(f"● Lector RFID: {'OK' if hw_ok else 'ERROR'}")
-        _set_label_color(self._dot_hw, _C["green_lt"] if hw_ok else _C["red"])
-
-        if cache_count >= 0:
-            self._on_cache(cache_count)
+        # Diagnósticos internos mantenidos solo en logs/SSH; no se muestran en la pantalla pública.
+        pass
 
     @pyqtSlot(int)
     def _on_cache(self, cache_count: int):
-        if cache_count >= 0:
-            self._dot_cache.setText(f"● Caché: {cache_count} socios")
-            _set_label_color(self._dot_cache, _C["cyan_bright"] if cache_count > 0 else _C["gray"])
+        # El conteo de socios en caché es dato interno; no se muestra en la pantalla pública.
+        pass
 
     # ── Reloj y Frases ────────────────────────────────────────────────────────
     def _start_clock(self):
